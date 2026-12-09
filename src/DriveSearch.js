@@ -2229,7 +2229,7 @@ function DriveSearch() {
                 <button
                   className={`tree-load-btn tree-terminal-btn${terminalOpen ? ' active' : ''}`}
                   onClick={() => setTerminalOpen((o) => !o)}
-                  title="Bash-style shell for Drive (cd, ls, mv, rm, open...)"
+                  title="Bash-style shell for Drive (cd, ls, mv, rm, open...). Use gdopen instead of open to open the file in Google Drive itself"
                 >
                   &gt;_ Terminal
                 </button>
