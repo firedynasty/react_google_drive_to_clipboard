@@ -246,3 +246,23 @@ test('folder notes load with the explorer hidden and expose a button to open the
   await click([...container.querySelectorAll('button')].find(node => node.textContent === 'Refresh folder'));
   expect(container.querySelector('[data-note-id="new-doc"]')).toBeTruthy();
 });
+
+test('cd accepts the start of a folder name, but other commands still need the full name', async () => {
+  contents.root = [folder('claude work'), folder('claude_reference'), folder('git'), { id: 'f', name: 'gitnotes', mimeType: 'text/plain' }];
+  contents['claude work'] = [folder('deep')];
+  await render();
+  await command('cd git');
+  expect(currentPath().map((s) => s.name)).toEqual(['My Drive', 'git']);
+  await command('cd ~');
+  await command('cd Cla');
+  expect(currentPath().map((s) => s.name)).toEqual(['My Drive', 'claude work']);
+  expect(container.querySelector('.term-body').textContent).toContain('Cla also matches: claude_reference');
+  await command('cd ~');
+  await command('cd cl/de');
+  expect(currentPath().map((s) => s.name)).toEqual(['My Drive', 'claude work', 'deep']);
+  await command('cd ~');
+  await command('cd nope');
+  expect(container.querySelector('.term-err').textContent).toContain('nope: No such file or folder');
+  await command('ls cl');
+  expect(container.querySelector('.term-body').textContent).toContain('cl: No such file or folder');
+});

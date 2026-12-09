@@ -32,7 +32,7 @@ const DEFAULT_ALIASES = {
 
 const HELP = [
   'ls [-l] [path]        list folder (click an entry to cd/open it)',
-  'cd [path]             change folder  ( ..  /  ~  a/b  "name with spaces" )',
+  'cd [path]             change folder  ( ..  /  ~  a/b  "name with spaces" ); the start of a name is enough',
   'pwd                   print current path',
   'gdwatch [stop|status]  read all notes in this folder together below the shell; follows cd',
   'open <name|#>         load a file into the viewer',
@@ -290,17 +290,24 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
   };
 
   // Exact name first, then case-insensitive. When a file and a folder share the name, `prefer` picks.
-  const findChild = (entries, name, prefer) => {
+  // With `prefix` (cd only), a unique-enough start of a folder name also works: "claude" → "claude work".
+  // If several folders start that way the first (listing order) wins and the rest go in `alsoMatches`.
+  const findChild = (entries, name, prefer, prefix, alsoMatches) => {
     const exact = entries.filter((e) => e.name === name);
     const pool = exact.length ? exact : entries.filter((e) => e.name.toLowerCase() === name.toLowerCase());
     const isWanted = (e) => (prefer === 'folder') === (e.mimeType === FOLDER_MIME);
-    return pool.find(isWanted) || pool[0];
+    const hit = pool.find(isWanted) || pool[0];
+    if (hit || !prefix || !name) return hit;
+    const lower = name.toLowerCase();
+    const starts = entries.filter((e) => e.mimeType === FOLDER_MIME && e.name.toLowerCase().startsWith(lower));
+    if (alsoMatches && starts.length > 1) alsoMatches.push(...starts.slice(1).map((e) => e.name));
+    return starts[0];
   };
 
   // Resolve a path to { stack, entry } where stack is the folder chain containing entry.
   // For folders, entry is the folder itself; stack then ends at its parent.
   // Same-name clash: "name/" (or prefer='folder', as cd does) means the folder, plain "name" the file.
-  const resolve = useCallback(async (path, prefer) => {
+  const resolve = useCallback(async (path, prefer, prefix) => {
     const want = prefer || (path.endsWith('/') ? 'folder' : 'file');
     if (/^#\d+$/.test(path)) {
       const f = numberedRef.current[parseInt(path.slice(1), 10) - 1];
@@ -319,6 +326,7 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     // pwd prints "/My Drive/Documents/…", so accept that spelling too (unless a real folder is named "My Drive").
     if (path.startsWith('/') && parts[0] === ROOT[0].name && !findChild(await listFolder('root'), parts[0], 'folder')) parts.shift();
     if (parts.length === 0) return { stack: stack.slice(0, -1), entry: { ...stack[stack.length - 1], mimeType: FOLDER_MIME } };
+    const alsoMatches = [];
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
       if (part === '..') {
@@ -331,9 +339,9 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
       const dir = stack[stack.length - 1];
       const entries = await listFolder(dir.id);
       const last = i === parts.length - 1;
-      const child = findChild(entries, part, last ? want : 'folder');
+      const child = findChild(entries, part, last ? want : 'folder', prefix, alsoMatches);
       if (!child) throw new Error(`${path}: No such file or folder`);
-      if (i === parts.length - 1) return { stack, entry: child };
+      if (i === parts.length - 1) return { stack, entry: child, alsoMatches };
       if (child.mimeType !== FOLDER_MIME) throw new Error(`${path}: Not a folder`);
       stack = [...stack, { id: child.id, name: child.name }];
     }
@@ -357,9 +365,9 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     '/' + [...(await ancestorsOf(entry)).map((s) => s.name), entry.name].join('/');
 
   // For open/web: a bare number means "#N from the last list" unless something here is named that.
-  const resolveTarget = async (arg, prefer) => {
+  const resolveTarget = async (arg, prefer, prefix) => {
     try {
-      return await resolve(arg, prefer);
+      return await resolve(arg, prefer, prefix);
     } catch (e) {
       if (/^\d+$/.test(arg) && numberedRef.current.length) return resolve('#' + arg);
       throw e;
@@ -438,8 +446,9 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
       const target = args[0];
       let next = ROOT;
       if (target && target !== '~' && target !== '/') {
-        const { stack, entry } = await resolveTarget(target, 'folder');
+        const { stack, entry, alsoMatches } = await resolveTarget(target, 'folder', true);
         if (entry.mimeType !== FOLDER_MIME) throw new Error(`cd: ${target}: Not a folder`);
+        if (alsoMatches?.length) print('out', `${target} also matches: ${alsoMatches.join('  ')}`);
         const above = stack || (await ancestorsOf(entry));
         next = [...above, { id: entry.id, name: entry.name }];
       }
