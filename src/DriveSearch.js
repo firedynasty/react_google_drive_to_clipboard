@@ -287,6 +287,10 @@ function DriveSearch() {
   const [recentFiles, setRecentFiles] = useState([]);
   const [recentOpen, setRecentOpen] = useState(false);
   const [recentLoading, setRecentLoading] = useState(false);
+  const [recentType, setRecentType] = useState('all'); // 'all' | 'docs' | 'sheets'
+  const [recentCount, setRecentCount] = useState(20); // 10 | 20 | 50
+  const [recentSort, setRecentSort] = useState('viewedByMeTime'); // 'viewedByMeTime' | 'modifiedTime'
+  const recentWrapperRef = React.useRef(null);
   const [terminalOpen, setTerminalOpen] = useState(() => {
     try { return localStorage.getItem('driveTerminal.open') === '1'; } catch { return false; }
   });
@@ -480,25 +484,50 @@ function DriveSearch() {
   }, [accessToken, listDriveFolder]);
 
 
-  const fetchRecentFiles = useCallback(async () => {
+  useEffect(() => {
+    if (!recentOpen) return;
+    const onMouseDown = (e) => {
+      if (recentWrapperRef.current && !recentWrapperRef.current.contains(e.target)) {
+        setRecentOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setRecentOpen(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [recentOpen]);
+
+  const fetchRecentFiles = useCallback(async (type = recentType, count = recentCount, sort = recentSort) => {
     if (!accessToken) return;
     setRecentLoading(true);
+    setRecentOpen(true);
     try {
-      const q = encodeURIComponent(
-        "(mimeType='application/vnd.google-apps.spreadsheet' or mimeType='application/vnd.google-apps.document') and trashed=false"
-      );
-      const fields = 'files(id,name,mimeType,viewedByMeTime,modifiedByMeTime)';
-      const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=viewedByMeTime+desc&pageSize=10&fields=${fields}`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+      const token = await ensureFreshToken();
+      const mimeClause =
+        type === 'sheets' ? "mimeType='application/vnd.google-apps.spreadsheet'"
+        : type === 'docs' ? "mimeType='application/vnd.google-apps.document'"
+        : "(mimeType='application/vnd.google-apps.spreadsheet' or mimeType='application/vnd.google-apps.document')";
+      const q = encodeURIComponent(`${mimeClause} and trashed=false`);
+      const fields = 'files(id,name,mimeType,viewedByMeTime,modifiedTime)';
+      const url = `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=${sort}+desc&pageSize=${count}&fields=${fields}`;
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error?.message || `HTTP ${res.status}`);
+      }
       const data = await res.json();
       setRecentFiles(data.files ?? []);
-      setRecentOpen(true);
     } catch (e) {
       setStatus('Error fetching recent files: ' + e.message);
     } finally {
       setRecentLoading(false);
     }
-  }, [accessToken]);
+  }, [accessToken, ensureFreshToken, recentType, recentCount, recentSort]);
 
   const handleFileClick = async (fileId, fileName, mimeType, { edit = false } = {}) => {
     if (pendingNotes.length > 0 && !window.confirm(`Discard ${pendingNotes.length} unsaved note(s) for "${currentFileName}"?`)) return;
@@ -2197,39 +2226,109 @@ function DriveSearch() {
                 >
                   {treeLoading ? 'Loading...' : 'My Drive'}
                 </button>
-                <div className="tree-recent-wrapper">
+                <div className="tree-recent-wrapper" ref={recentWrapperRef}>
                   <button
                     className="tree-load-btn tree-recent-btn"
-                    onClick={() => recentOpen ? setRecentOpen(false) : fetchRecentFiles()}
-                    disabled={recentLoading}
+                    onClick={() => recentOpen ? setRecentOpen(false) : fetchRecentFiles(recentType, recentCount, recentSort)}
+                    disabled={recentLoading && !recentOpen}
                   >
                     {recentLoading ? 'Loading...' : 'Recent ▾'}
                   </button>
-                  {recentOpen && recentFiles.length > 0 && (
+                  {recentOpen && (
                     <div className="tree-recent-dropdown">
-                      {recentFiles.map((f) => (
-                        <button
-                          key={f.id}
-                          className="tree-recent-item"
-                          onClick={() => {
-                            setRecentOpen(false);
-                            handleFileClick(f.id, f.name, f.mimeType);
-                          }}
-                          title={f.name}
-                        >
-                          <span className="tree-recent-icon">
-                            {f.mimeType === 'application/vnd.google-apps.spreadsheet' ? '📊' : '📄'}
-                          </span>
-                          <span className="tree-recent-name">{f.name}</span>
-                        </button>
-                      ))}
+                      <div className="tree-recent-controls">
+                        <div className="tree-recent-type-toggle" role="group" aria-label="Filter recent by type">
+                          {[
+                            { id: 'all', label: 'All' },
+                            { id: 'docs', label: 'GDocs' },
+                            { id: 'sheets', label: 'GSheets' },
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              className={`tree-recent-pill${recentType === opt.id ? ' active' : ''}`}
+                              onClick={() => {
+                                setRecentType(opt.id);
+                                fetchRecentFiles(opt.id, recentCount, recentSort);
+                              }}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="tree-recent-selects">
+                          <select
+                            className="tree-recent-select"
+                            aria-label="Recent sort order"
+                            value={recentSort}
+                            onChange={(e) => {
+                              const nextSort = e.target.value;
+                              setRecentSort(nextSort);
+                              fetchRecentFiles(recentType, recentCount, nextSort);
+                            }}
+                          >
+                            <option value="viewedByMeTime">Viewed</option>
+                            <option value="modifiedTime">Edited</option>
+                          </select>
+                          <select
+                            className="tree-recent-select"
+                            aria-label="Number of recent files"
+                            value={recentCount}
+                            onChange={(e) => {
+                              const nextCount = Number(e.target.value);
+                              setRecentCount(nextCount);
+                              fetchRecentFiles(recentType, nextCount, recentSort);
+                            }}
+                          >
+                            <option value={10}>10</option>
+                            <option value={20}>20</option>
+                            <option value={50}>50</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div className="tree-recent-list">
+                        {recentLoading ? (
+                          <div className="tree-recent-empty">Loading...</div>
+                        ) : recentFiles.length === 0 ? (
+                          <div className="tree-recent-empty">No matching recent files.</div>
+                        ) : (
+                          recentFiles.map((f) => (
+                            <div key={f.id} className="tree-recent-row">
+                              <button
+                                type="button"
+                                className="tree-recent-item"
+                                onClick={() => {
+                                  setRecentOpen(false);
+                                  handleFileClick(f.id, f.name, f.mimeType);
+                                }}
+                                title={f.name}
+                              >
+                                <span className="tree-recent-icon">
+                                  {f.mimeType === 'application/vnd.google-apps.spreadsheet' ? '📊' : '📄'}
+                                </span>
+                                <span className="tree-recent-name">{f.name}</span>
+                              </button>
+                              <a
+                                className="tree-recent-ext"
+                                href={driveFileUrl(f.id, f.mimeType)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Open in Google Docs/Sheets"
+                                onClick={() => setRecentOpen(false)}
+                              >
+                                ↗
+                              </a>
+                            </div>
+                          ))
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
                 <button
                   className={`tree-load-btn tree-terminal-btn${terminalOpen ? ' active' : ''}`}
                   onClick={() => setTerminalOpen((o) => !o)}
-                  title="Bash-style shell for Drive (cd, ls, mv, rm, open...). Use gdopen instead of open to open the file in Google Drive itself"
+                  title="Bash-style shell for Drive (cd, ls, mv, rm, open...)"
                 >
                   &gt;_ Terminal
                 </button>
@@ -2240,38 +2339,9 @@ function DriveSearch() {
                 >
                   {uiTheme === 'dark' ? '☀️ Light' : '🌙 Dark'}
                 </button>
-                <input
-                  type="text"
-                  className="tree-folder-search-input"
-                  value={treeFolderSearch}
-                  onChange={(e) => setTreeFolderSearch(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Escape') setTreeFolderSearch(''); }}
-                  placeholder="Filter tree..."
-                />
-                <select
-                  className="tree-depth-select"
-                  value={treeDepth}
-                  onChange={(e) => setTreeDepth(Number(e.target.value))}
-                >
-                  <option value={1}>Depth 1</option>
-                  <option value={2}>Depth 2</option>
-                  <option value={3}>Depth 3</option>
-                </select>
-                <input
-                  type="text"
-                  className="tree-exclude-input"
-                  value={treeExclude}
-                  onChange={(e) => setTreeExclude(e.target.value)}
-                  placeholder="Exclude folder..."
-                />
-                <label className="tree-folders-only">
-                  <input
-                    type="checkbox"
-                    checked={treeFoldersOnly}
-                    onChange={(e) => setTreeFoldersOnly(e.target.checked)}
-                  />
-                  Folders only
-                </label>
+                <span className="tree-controls-hint">
+                  use <code>gdopen</code> if <code>open</code> doesn&apos;t work
+                </span>
               </div>
 
               {/* Hidden rather than unmounted so scrollback and state survive closing */}
@@ -2332,6 +2402,38 @@ function DriveSearch() {
                   >
                     Download .txt
                   </button>
+                  <input
+                    type="text"
+                    className="tree-folder-search-input"
+                    value={treeFolderSearch}
+                    onChange={(e) => setTreeFolderSearch(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Escape') setTreeFolderSearch(''); }}
+                    placeholder="Filter tree..."
+                  />
+                  <select
+                    className="tree-depth-select"
+                    value={treeDepth}
+                    onChange={(e) => setTreeDepth(Number(e.target.value))}
+                  >
+                    <option value={1}>Depth 1</option>
+                    <option value={2}>Depth 2</option>
+                    <option value={3}>Depth 3</option>
+                  </select>
+                  <input
+                    type="text"
+                    className="tree-exclude-input"
+                    value={treeExclude}
+                    onChange={(e) => setTreeExclude(e.target.value)}
+                    placeholder="Exclude folder..."
+                  />
+                  <label className="tree-folders-only">
+                    <input
+                      type="checkbox"
+                      checked={treeFoldersOnly}
+                      onChange={(e) => setTreeFoldersOnly(e.target.checked)}
+                    />
+                    Folders only
+                  </label>
                 </div>
               )}
 

@@ -44,7 +44,7 @@ const HELP = [
   'rm <name...>          move to Drive trash (recoverable)',
   'mkdir <name>          create a folder',
   'vim <name>            open a file, creating it if new (name.txt = text file, no extension = Google Doc)',
-  'recent                10 most recently viewed Docs/Sheets (numbered)',
+  'recent [docs|sheets] [N]  most recently viewed Docs/Sheets (default 10, numbered)',
   'find [-d] <text>      search all of Drive by name (numbered); -d = folders only',
   'find -here [-d] [-L N] <text>   search only under the current folder (default 3 levels, max 6)',
   'finds <text>          alias for  find -d -here  : folder names under here, with where each lives',
@@ -705,10 +705,24 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
       print('out', `${dirs} director${dirs === 1 ? 'y' : 'ies'}${dirsOnly ? '' : `, ${files} file${files === 1 ? '' : 's'}`}`);
     },
 
-    recent: async () => {
-      const q = encodeURIComponent(`(mimeType='${SHEET_MIME}' or mimeType='${DOC_MIME}') and trashed=false`);
+    recent: async (args = []) => {
+      let type = 'all';
+      let count = 10;
+      for (const a of args) {
+        const low = a.toLowerCase();
+        if (low === 'sheets' || low === 'gsheets' || low === 'sheet' || low === '-s') type = 'sheets';
+        else if (low === 'docs' || low === 'gdocs' || low === 'doc' || low === '-d') type = 'docs';
+        else if (low === 'all' || low === '-a') type = 'all';
+        else if (/^\d+$/.test(a)) count = Math.min(100, Math.max(1, parseInt(a, 10)));
+        else throw new Error('usage: recent [docs|sheets] [N]');
+      }
+      const mimeClause =
+        type === 'sheets' ? `mimeType='${SHEET_MIME}'`
+        : type === 'docs' ? `mimeType='${DOC_MIME}'`
+        : `(mimeType='${SHEET_MIME}' or mimeType='${DOC_MIME}')`;
+      const q = encodeURIComponent(`${mimeClause} and trashed=false`);
       const data = await api(
-        `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=viewedByMeTime+desc&pageSize=10&fields=files(id,name,mimeType,parents)`
+        `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=viewedByMeTime+desc&pageSize=${count}&fields=files(id,name,mimeType,parents)`
       );
       printNumbered(data.files || []);
     },

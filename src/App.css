@@ -1796,6 +1796,11 @@ input:checked + .slider:before {
   cursor: pointer;
 }
 
+.tree-controls-hint {
+  font-size: 12px;
+  color: #9ca5ad;
+}
+
 .tree-load-btn {
   padding: 8px 16px;
   font-size: 14px;
@@ -1826,17 +1831,82 @@ input:checked + .slider:before {
   background: #1e1e1e;
   border: 1px solid #444;
   border-radius: 6px;
-  min-width: 280px;
-  max-width: 400px;
+  min-width: 320px;
+  max-width: 420px;
+  max-height: 420px;
+  display: flex;
+  flex-direction: column;
   box-shadow: 0 4px 16px rgba(0,0,0,0.5);
   overflow: hidden;
 }
+
+.tree-recent-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #333;
+  background: #161616;
+  flex-shrink: 0;
+}
+
+.tree-recent-type-toggle {
+  display: inline-flex;
+  background: #252525;
+  border-radius: 4px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.tree-recent-pill {
+  padding: 3px 8px;
+  font-size: 12px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #bbb;
+  cursor: pointer;
+}
+.tree-recent-pill:hover { color: #fff; }
+.tree-recent-pill.active {
+  background: #2a6049;
+  color: #fff;
+}
+
+.tree-recent-selects {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tree-recent-select {
+  padding: 3px 6px;
+  font-size: 12px;
+  border: 1px solid #444;
+  border-radius: 4px;
+  background: #252525;
+  color: #ddd;
+  cursor: pointer;
+}
+
+.tree-recent-list {
+  overflow-y: auto;
+  flex: 1;
+}
+
+.tree-recent-row {
+  display: flex;
+  align-items: center;
+}
+.tree-recent-row:hover { background: #2a2a2a; }
 
 .tree-recent-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 8px 12px;
   background: none;
   border: none;
@@ -1845,7 +1915,22 @@ input:checked + .slider:before {
   text-align: left;
   cursor: pointer;
 }
-.tree-recent-item:hover { background: #2a2a2a; }
+
+.tree-recent-ext {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  color: #888;
+  text-decoration: none;
+  font-size: 12px;
+}
+.tree-recent-ext:hover { color: #61dafb; }
+
+.tree-recent-empty {
+  padding: 14px 12px;
+  font-size: 13px;
+  color: #888;
+  text-align: center;
+}
 
 .tree-recent-icon { flex-shrink: 0; font-size: 14px; }
 .tree-recent-name {
@@ -2132,6 +2217,8 @@ input:checked + .slider:before {
 
 .tree-download-row {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-bottom: 8px;
 }

@@ -269,3 +269,29 @@ test('cd accepts part of a folder name, but other commands still need the full n
   await command('ls cl');
   expect(container.querySelector('.term-body').textContent).toContain('cl: No such file or folder');
 });
+
+test('recent supports filtering by sheets/docs and custom count', async () => {
+  await render();
+  const baseFetch = global.fetch;
+  const seenUrls = [];
+  global.fetch = jest.fn(async (url, options) => {
+    const parsed = new URL(url);
+    const q = parsed.searchParams.get('q') || '';
+    if (q.includes('mimeType=')) {
+      seenUrls.push({ q, pageSize: parsed.searchParams.get('pageSize') });
+      return { ok: true, status: 200, json: async () => ({ files: [{ id: 's1', name: 'Tracker', mimeType: 'application/vnd.google-apps.spreadsheet' }] }) };
+    }
+    return baseFetch(url, options);
+  });
+
+  await command('recent sheets 20');
+  expect(seenUrls[0].pageSize).toBe('20');
+  expect(seenUrls[0].q).toContain("mimeType='application/vnd.google-apps.spreadsheet'");
+  expect(seenUrls[0].q).not.toContain('document');
+  expect(container.querySelector('.term-body').textContent).toContain('Tracker');
+
+  await command('recent docs 15');
+  expect(seenUrls[1].pageSize).toBe('15');
+  expect(seenUrls[1].q).toContain("mimeType='application/vnd.google-apps.document'");
+  expect(seenUrls[1].q).not.toContain('spreadsheet');
+});
