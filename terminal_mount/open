@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# open [path...]  — inside Google Drive, behave like gdopen: open the item at its google.com address.
+# Anywhere else (or with any flag, URL, app name, or non-Drive path) this is exactly macOS /usr/bin/open.
+#   open            in a Drive folder → that folder in Chrome
+#   open .          same
+#   open "notes.gdoc" / open notes.gdoc other.gdoc
+set -uo pipefail
+
+real=/usr/bin/open
+
+in_drive() {   # is this existing path inside the Drive for Desktop mount?
+  local p="$1" d
+  [ -e "$p" ] || return 1
+  if [ -d "$p" ]; then d=$(cd -P "$p" 2>/dev/null && pwd -P) || return 1
+  else d=$(cd -P "$(dirname "$p")" 2>/dev/null && pwd -P)/$(basename "$p") || return 1
+  fi
+  case "$d" in */Library/CloudStorage/GoogleDrive-*) return 0 ;; *) return 1 ;; esac
+}
+
+[ $# -eq 0 ] && set -- .
+
+for a in "$@"; do
+  case "$a" in -*) exec "$real" "$@" ;; esac   # any flag → plain open
+  in_drive "$a" || exec "$real" "$@"
+done
+
+rc=0
+for a in "$@"; do
+  gdopen "$a" >/dev/null || rc=1
+done
+exit "$rc"

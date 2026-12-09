@@ -33,4 +33,4 @@ else
 fi
 
 echo "$url"
-[ "$print_only" = 1 ] || open -a "Google Chrome" "$url"
+[ "$print_only" = 1 ] || /usr/bin/open -a "Google Chrome" "$url"

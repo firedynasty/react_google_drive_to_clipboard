@@ -1,6 +1,6 @@
 # terminal_mount — use Google Drive from your Mac terminal
 
-Six small commands for Drive for Desktop (the mount at
+Small commands for Drive for Desktop (the mount at
 `~/Library/CloudStorage/GoogleDrive-<email>/My Drive`). They are the terminal counterpart of the
 web app's `vim`, `web`/`open -a chrome`, and `mv` commands.
 
@@ -11,7 +11,9 @@ web app's `vim`, `web`/`open -a chrome`, and `mv` commands.
 | `gdopen [-n] [path]` | Open a Drive file or folder at its google.com address in Chrome. `-n` only prints the URL. |
 | `gdmove <file>... <folder-url\|id>` | Move files into a Drive folder given by its web link. |
 | `gdcat <name>...` | Print a Google Doc as text (a Sheet as CSV) to the terminal, like `cat`. Read-only, pipe-friendly. |
+| `gdcopy [-p] [name]` | Like `copy`: no argument copies the current Drive folder's link, `-p` its Drive path, a name copies a Doc's text. |
 | `gdsheet <file.csv> [name]` | Turn a CSV into a native Google Sheet in the current Drive folder (asks first, prints the link). |
+| `open [path...]` | Replaces macOS `open` inside Drive: behaves like `gdopen` (no argument opens the current folder). Anywhere else, or with any flag/URL/app name, it is the normal `/usr/bin/open`. |
 
 ## Why they're needed
 

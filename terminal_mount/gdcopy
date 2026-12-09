@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# gdcopy [-p] [name]  — the Drive version of `copy` (pwd | pbcopy).
+#   gdcopy          copy the current Drive folder's google.com address
+#   gdcopy -p       copy its Drive path instead (e.g. /Documents/markets — what `cd` takes in the web terminal)
+#   gdcopy <name>   copy a Doc's text (a Sheet as CSV, any other file as-is), like `copy file`
+# Folder addresses need no login; copying a Doc's text uses gdcat (same login as gdvim).
+set -euo pipefail
+
+if [ "${1:-}" = "-p" ]; then
+  drive=$(ls -d "$HOME"/Library/CloudStorage/GoogleDrive-*/"My Drive" 2>/dev/null | head -1 || true)
+  here=$(pwd -P)
+  case "$here/" in
+    "$drive"/*) path="${here#"$drive"}"; path="${path:-/}"
+                printf '%s' "$path" | pbcopy; echo "copied Drive path: $path" ;;
+    *) echo "gdcopy: not inside Google Drive" >&2; exit 1 ;;
+  esac
+elif [ $# -ge 1 ]; then
+  gdcat "$1" | pbcopy
+  echo "copied contents: $1"
+else
+  url=$(gdopen -n .)
+  printf '%s' "$url" | pbcopy
+  echo "copied folder link: $url"
+fi
