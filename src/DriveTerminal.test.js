@@ -247,7 +247,7 @@ test('folder notes load with the explorer hidden and expose a button to open the
   expect(container.querySelector('[data-note-id="new-doc"]')).toBeTruthy();
 });
 
-test('cd accepts the start of a folder name, but other commands still need the full name', async () => {
+test('cd accepts part of a folder name, but other commands still need the full name', async () => {
   contents.root = [folder('claude work'), folder('claude_reference'), folder('git'), { id: 'f', name: 'gitnotes', mimeType: 'text/plain' }];
   contents['claude work'] = [folder('deep')];
   await render();
@@ -260,6 +260,9 @@ test('cd accepts the start of a folder name, but other commands still need the f
   await command('cd ~');
   await command('cd cl/de');
   expect(currentPath().map((s) => s.name)).toEqual(['My Drive', 'claude work', 'deep']);
+  await command('cd ~');
+  await command('cd ref');
+  expect(currentPath().map((s) => s.name)).toEqual(['My Drive', 'claude_reference']);
   await command('cd ~');
   await command('cd nope');
   expect(container.querySelector('.term-err').textContent).toContain('nope: No such file or folder');

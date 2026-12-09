@@ -32,7 +32,7 @@ const DEFAULT_ALIASES = {
 
 const HELP = [
   'ls [-l] [path]        list folder (click an entry to cd/open it)',
-  'cd [path]             change folder  ( ..  /  ~  a/b  "name with spaces" ); the start of a name is enough',
+  'cd [path]             change folder  ( ..  /  ~  a/b  "name with spaces" ); part of a name is enough',
   'pwd                   print current path',
   'gdwatch [stop|status]  read all notes in this folder together below the shell; follows cd',
   'open <name|#>         load a file into the viewer',
@@ -290,8 +290,9 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
   };
 
   // Exact name first, then case-insensitive. When a file and a folder share the name, `prefer` picks.
-  // With `prefix` (cd only), a unique-enough start of a folder name also works: "claude" → "claude work".
-  // If several folders start that way the first (listing order) wins and the rest go in `alsoMatches`.
+  // With `prefix` (cd only), part of a folder name also works: "claude" → "claude work", "ref" → "claude_reference".
+  // Folders that start with it rank before folders that merely contain it; the first (listing order) wins
+  // and the rest go in `alsoMatches`.
   const findChild = (entries, name, prefer, prefix, alsoMatches) => {
     const exact = entries.filter((e) => e.name === name);
     const pool = exact.length ? exact : entries.filter((e) => e.name.toLowerCase() === name.toLowerCase());
@@ -299,9 +300,12 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     const hit = pool.find(isWanted) || pool[0];
     if (hit || !prefix || !name) return hit;
     const lower = name.toLowerCase();
-    const starts = entries.filter((e) => e.mimeType === FOLDER_MIME && e.name.toLowerCase().startsWith(lower));
-    if (alsoMatches && starts.length > 1) alsoMatches.push(...starts.slice(1).map((e) => e.name));
-    return starts[0];
+    const folders = entries.filter((e) => e.mimeType === FOLDER_MIME);
+    const starts = folders.filter((e) => e.name.toLowerCase().startsWith(lower));
+    const contains = folders.filter((e) => !starts.includes(e) && e.name.toLowerCase().includes(lower));
+    const matches = [...starts, ...contains];
+    if (alsoMatches && matches.length > 1) alsoMatches.push(...matches.slice(1).map((e) => e.name));
+    return matches[0];
   };
 
   // Resolve a path to { stack, entry } where stack is the folder chain containing entry.
