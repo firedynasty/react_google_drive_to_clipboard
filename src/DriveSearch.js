@@ -2294,29 +2294,19 @@ function DriveSearch() {
                         ) : (
                           recentFiles.map((f) => (
                             <div key={f.id} className="tree-recent-row">
-                              <button
-                                type="button"
+                              <a
                                 className="tree-recent-item"
-                                onClick={() => {
-                                  setRecentOpen(false);
-                                  handleFileClick(f.id, f.name, f.mimeType);
-                                }}
+                                href={driveFileUrl(f.id, f.mimeType)}
+                                target="_blank"
+                                rel="noopener noreferrer"
                                 title={f.name}
+                                onClick={() => setRecentOpen(false)}
                               >
                                 <span className="tree-recent-icon">
                                   {f.mimeType === 'application/vnd.google-apps.spreadsheet' ? '📊' : '📄'}
                                 </span>
                                 <span className="tree-recent-name">{f.name}</span>
-                              </button>
-                              <a
-                                className="tree-recent-ext"
-                                href={driveFileUrl(f.id, f.mimeType)}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                title="Open in Google Docs/Sheets"
-                                onClick={() => setRecentOpen(false)}
-                              >
-                                ↗
+                                <span className="tree-recent-ext" aria-hidden="true">↗</span>
                               </a>
                             </div>
                           ))
@@ -2491,19 +2481,15 @@ function DriveSearch() {
                               Browse
                             </button>
                           )}
-                          {line.isFolder ? (
-                            <a href={line.url} target="_blank" rel="noreferrer" className="tree-action-btn tree-open-btn" title="Open in Google Drive">
-                              Open
-                            </a>
-                          ) : (
-                            <button
-                              className="tree-action-btn tree-open-btn"
-                              onClick={() => handleFileClick(line.id, line.name, line.mimeType)}
-                              title={`View ${line.name}`}
-                            >
-                              Open
-                            </button>
-                          )}
+                          <a
+                            href={line.isFolder ? line.url : driveFileUrl(line.id, line.mimeType)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="tree-action-btn tree-open-btn"
+                            title="Open in Google Drive"
+                          >
+                            Open
+                          </a>
                           {!line.isFolder && (
                             <button
                               className="tree-action-btn tree-dropbox-btn"

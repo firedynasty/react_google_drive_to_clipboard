@@ -1913,17 +1913,18 @@ input:checked + .slider:before {
   color: #ddd;
   font-size: 13px;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .tree-recent-ext {
   flex-shrink: 0;
-  padding: 6px 10px;
+  margin-left: auto;
+  padding-left: 6px;
   color: #888;
-  text-decoration: none;
   font-size: 12px;
 }
-.tree-recent-ext:hover { color: #61dafb; }
+.tree-recent-row:hover .tree-recent-ext { color: #61dafb; }
 
 .tree-recent-empty {
   padding: 14px 12px;

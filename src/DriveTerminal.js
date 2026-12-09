@@ -60,7 +60,7 @@ const HELP = [
   '        e.g.  pwd | pbcopy     dir | grep -i chess | pbcopy',
   '',
   'Tab completes names (press Tab again to cycle matches, Shift+Tab back), ↑/↓ walk history, # refers to the last recent/find list.',
-  'Right-click a file in the explorer or terminal to gdopen it in a new browser window.',
+  'Click (or right-click) a file in the explorer or terminal to gdopen it in Google Drive.',
   'Anywhere a name goes you can paste a Drive link:  mv notes https://drive.google.com/drive/folders/…',
 ];
 
@@ -1012,27 +1012,30 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     }
   };
 
-  // Clicking an entry: folders cd into it, files open in the viewer. Entries that can live anywhere
-  // (tree output, find/recent results) are clicked by full path, spelled out first, so it works from any folder.
-  const clickEntry = async (f) => {
+  // Clicking an entry: folders cd into it, files open directly in Google Drive (like right-click).
+  const clickEntry = async (event, f) => {
+    if (f.mimeType !== FOLDER_MIME) {
+      openEntryInWindow(event, f);
+      return;
+    }
     if (busy) return;
     let target = f.fullPath;
     if (!target && f.id && f.parents) {
       try {
         const chain = await ancestorsOf(f);
-        // Under My Drive: the same path pwd would show. Anywhere else (shared items): the item's link, which cd/open accept.
+        // Under My Drive: the same path pwd would show. Anywhere else (shared items): the item's link, which cd accepts.
         target = chain[0]?.id === 'root' ? '/' + [...chain.map((c) => c.name), f.name].join('/') : driveUrl(f);
       } catch {
         target = driveUrl(f);
       }
     }
-    run(`${f.mimeType === FOLDER_MIME ? 'cd' : 'open'} ${quoteArg(target || f.name)}`);
+    run(`cd ${quoteArg(target || f.name)}`);
   };
 
   const openEntryInWindow = (event, file) => {
     if (file.mimeType === FOLDER_MIME) return;
-    event.preventDefault();
-    event.stopPropagation();
+    event?.preventDefault();
+    event?.stopPropagation();
     const url = driveUrl(file);
     // Open synchronously from the gesture, using the same editor/viewer URLs as gdopen.
     window.open(url, '_blank', 'noopener,noreferrer,popup,width=1200,height=800');
@@ -1043,9 +1046,9 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     <>
       <span
         className={`term-entry ${f.mimeType === FOLDER_MIME ? 'term-folder' : 'term-file'}`}
-        onClick={() => clickEntry(f)}
+        onClick={(event) => clickEntry(event, f)}
         onContextMenu={(event) => openEntryInWindow(event, f)}
-        title={f.mimeType === FOLDER_MIME ? 'cd' : 'open; right-click to gdopen in a new window'}
+        title={f.mimeType === FOLDER_MIME ? 'cd' : 'open in Google Drive'}
       >
         {iconFor(f.mimeType)} {f.name}{f.mimeType === FOLDER_MIME ? '/' : ''}
       </span>
@@ -1118,11 +1121,7 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
             busy={busy}
             onNavigate={navigateTo}
             onOpenInWindow={openEntryInWindow}
-            onOpen={(file) => {
-              if (busyRef.current) return;
-              print('out', `Opening ${file.name}...`);
-              openFile(file.id, file.name, file.mimeType);
-            }}
+            onOpen={(file, event) => openEntryInWindow(event, file)}
             onRefresh={() => invalidate(cwd[cwd.length - 1].id)}
           />
         )}

@@ -68,9 +68,9 @@ export default function DriveExplorer({ cwd, recentFolders, listing, busy, onNav
               type="button"
               key={entry.id}
               className="drive-explorer-entry"
-              title={`${entry.mimeType === FOLDER_MIME ? 'Go to' : 'Open'} ${entry.name}`}
+              title={entry.mimeType === FOLDER_MIME ? `Go to ${entry.name}` : `Open ${entry.name} in Google Drive`}
               disabled={busy || listing.loading}
-              onClick={() => entry.mimeType === FOLDER_MIME ? onNavigate([...cwd, { id: entry.id, name: entry.name }]) : onOpen(entry)}
+              onClick={(event) => entry.mimeType === FOLDER_MIME ? onNavigate([...cwd, { id: entry.id, name: entry.name }]) : onOpen(entry, event)}
               onContextMenu={(event) => onOpenInWindow(event, entry)}
             >
               <span aria-hidden="true">{fileIcon(entry.mimeType)}</span>

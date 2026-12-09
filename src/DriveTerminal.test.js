@@ -92,17 +92,46 @@ test('restores a deep path and makes each ancestor clickable', async () => {
 });
 
 test('shell cd, sidebar folders, file opening, and Up share the same directory', async () => {
-  await render();
-  await command('cd Documents');
-  expect(crumb('Documents').getAttribute('aria-current')).toBe('page');
-  await click(container.querySelector('.drive-explorer-entry[title="Open README.txt"]'));
-  expect(openFile).toHaveBeenCalledWith('readme', 'README.txt', 'text/plain');
-  await click(entry('notes'));
-  expect(currentPath().map((part) => part.id)).toEqual(['root', 'Documents', 'notes']);
-  await click(button('Up one folder'));
-  expect(currentPath().map((part) => part.id)).toEqual(['root', 'Documents']);
-  await click(crumb('My Drive'));
-  expect(button('Up one folder').disabled).toBe(true);
+  const openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
+  try {
+    await render();
+    await command('cd Documents');
+    expect(crumb('Documents').getAttribute('aria-current')).toBe('page');
+    await click(container.querySelector('.drive-explorer-entry[title="Open README.txt in Google Drive"]'));
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://drive.google.com/file/d/readme/view',
+      '_blank',
+      'noopener,noreferrer,popup,width=1200,height=800'
+    );
+    expect(openFile).not.toHaveBeenCalled();
+    await click(entry('notes'));
+    expect(currentPath().map((part) => part.id)).toEqual(['root', 'Documents', 'notes']);
+    await click(button('Up one folder'));
+    expect(currentPath().map((part) => part.id)).toEqual(['root', 'Documents']);
+    await click(crumb('My Drive'));
+    expect(button('Up one folder').disabled).toBe(true);
+  } finally {
+    openSpy.mockRestore();
+  }
+});
+
+test('clicking a file in terminal output opens Google Drive directly without previewing', async () => {
+  const openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
+  try {
+    await render();
+    await command('cd Documents');
+    const readmeEntry = [...container.querySelectorAll('.term-entry.term-file')].find((item) => item.textContent.includes('README.txt'));
+    await act(async () => readmeEntry.click());
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://drive.google.com/file/d/readme/view',
+      '_blank',
+      'noopener,noreferrer,popup,width=1200,height=800'
+    );
+    expect(openFile).not.toHaveBeenCalled();
+    expect(container.querySelector('.term-body').textContent).toContain('https://drive.google.com/file/d/readme/view');
+  } finally {
+    openSpy.mockRestore();
+  }
 });
 
 test('clicking a folder in terminal output also updates the explorer', async () => {
