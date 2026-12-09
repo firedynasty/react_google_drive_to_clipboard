@@ -1,19 +1,33 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createNoteLoader, DOC_MIME, FOLDER_MIME, isDriveNote, originalUrl } from './driveNotes';
 import { useNoteReadingPreferences } from './NoteReadingControls';
 import './DriveNotesFeed.css';
 
 const NoteMarkdown = lazy(() => import('./NoteMarkdown'));
 
-function NoteCard({ file, shown, loadNote, formatted }) {
+function NoteCard({ file, shown, loadNote, formatted, expandAll, expandEpoch }) {
   const ref = useRef(null);
+  const collapseScroll = useRef(false);
   const [near, setNear] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [expanded, setExpanded] = useState(expandAll);
   const { id, name, mimeType, size } = file;
+
+  // Follow the global State button (each click bumps expandEpoch); a card's own button wins afterwards.
+  useEffect(() => { setExpanded(expandAll); }, [expandAll, expandEpoch]);
+
+  useLayoutEffect(() => {
+    if (!collapseScroll.current) return;
+    collapseScroll.current = false;
+    const card = ref.current;
+    if (card && card.getBoundingClientRect().top < 0) {
+      card.scrollIntoView?.({ block: 'start' });
+    }
+  }, [expanded]);
 
   useEffect(() => {
     if (!shown || near) return;
@@ -42,6 +56,9 @@ function NoteCard({ file, shown, loadNote, formatted }) {
     catch { setNotice('Select the note text and copy it with your keyboard.'); }
   };
 
+  const noteText = result?.text || '';
+  const longNote = Boolean(result) && (noteText.length > 600 || noteText.split('\n').length > 10);
+
   return (
     <article className="drive-note" data-note-id={id} hidden={!shown} ref={ref} aria-busy={loading}>
       <div className="drive-note-heading">
@@ -52,11 +69,25 @@ function NoteCard({ file, shown, loadNote, formatted }) {
           <a href={originalUrl(file)} target="_blank" rel="noopener noreferrer">{mimeType === DOC_MIME ? 'Open in Google Docs ↗' : 'Open original ↗'}</a>
         </div>
       </div>
-      {result && (formatted ? <Suspense fallback={<pre className="drive-note-body">{result.text || '(Empty note)'}</pre>}><NoteMarkdown text={result.text || '(Empty note)'} /></Suspense> : <pre className="drive-note-body">{result.text || '(Empty note)'}</pre>)}
+      {result && (
+        <div className={`drive-note-content${longNote && !expanded ? ' drive-note--clipped' : ''}`}>
+          {formatted ? <Suspense fallback={<pre className="drive-note-body">{result.text || '(Empty note)'}</pre>}><NoteMarkdown text={result.text || '(Empty note)'} /></Suspense> : <pre className="drive-note-body">{result.text || '(Empty note)'}</pre>}
+        </div>
+      )}
       {!result && !error && <p className="drive-note-status">{loading ? 'Loading note…' : 'Loads as you scroll…'}</p>}
       {error && <p className="drive-note-status drive-note-error" role="alert">{error} Use Refresh to try again.</p>}
-      <div className="drive-note-footer">
+      <div className={`drive-note-footer${longNote && expanded ? ' drive-note-footer--sticky' : ''}`}>
         <span role="status">{notice || (loading ? 'Loading…' : result ? `${result.text.length.toLocaleString()} characters · Fetched ${new Date(result.fetchedAt).toLocaleTimeString()}` : 'Read only')}</span>
+        {longNote && (
+          <button
+            type="button"
+            className="drive-note-expand"
+            aria-expanded={expanded}
+            onClick={() => { if (expanded) collapseScroll.current = true; setExpanded(value => !value); }}
+          >
+            {expanded ? 'Collapse' : 'Read more'}
+          </button>
+        )}
       </div>
     </article>
   );
@@ -64,7 +95,12 @@ function NoteCard({ file, shown, loadNote, formatted }) {
 
 function NotesFeed({ folder, path, files, loading, error, ensureFreshToken, onRefresh, onNavigate, readingPreferences }) {
   const [filter, setFilter] = useState('');
+  const [localExpandAll, setLocalExpandAll] = useState(false);
+  const [expandEpoch, setExpandEpoch] = useState(0);
   const { formatted, setFormatted, fontSize } = readingPreferences;
+  const expandAll = readingPreferences.expandAll ?? localExpandAll;
+  const setExpandAll = readingPreferences.setExpandAll ?? setLocalExpandAll;
+  const expandEvery = value => { setExpandAll(value); setExpandEpoch(epoch => epoch + 1); };
   const loader = useMemo(() => createNoteLoader(), []);
   const tokenRef = useRef(ensureFreshToken);
   tokenRef.current = ensureFreshToken;
@@ -80,6 +116,15 @@ function NotesFeed({ folder, path, files, loading, error, ensureFreshToken, onRe
       <div className="drive-notes-heading">
         <div><h2>Notes in {folder.name}</h2><p>{path}</p></div>
         <div className="drive-notes-heading-actions">
+          <button
+            type="button"
+            className={`drive-notes-expand-all${expandAll ? ' active' : ''}`}
+            aria-pressed={expandAll}
+            onClick={() => expandEvery(!expandAll)}
+            title={expandAll ? 'Long notes are shown in full. Click to collapse them all behind Read more' : 'Long notes are collapsed. Click to show them all in full'}
+          >
+            State: {expandAll ? 'Expanded' : 'Collapsed'}
+          </button>
           <button type="button" className={`txt-md-toggle-btn${formatted ? ' active' : ''}`} aria-pressed={formatted} onClick={() => setFormatted(value => !value)} title="Toggle Markdown formatting for all notes">TXT&gt;MD</button>
           <button type="button" disabled={loading} onClick={onRefresh}>Refresh folder</button>
         </div>
@@ -94,7 +139,7 @@ function NotesFeed({ folder, path, files, loading, error, ensureFreshToken, onRe
       {error && <p className="drive-note-status drive-note-error" role="alert">{error} Try Refresh folder.</p>}
       {!loading && !error && !matches && <p className="drive-note-status">{notes.length ? 'No notes match this filter.' : 'No Google Docs or text notes in this folder. Choose a subfolder above to keep browsing.'}</p>}
       <div className="drive-notes-cards">
-        {notes.map(file => <NoteCard key={`${file.id}:${file.modifiedTime || ''}:${file.size || ''}`} file={file} shown={match(file)} loadNote={loadNote} formatted={formatted} />)}
+        {notes.map(file => <NoteCard key={`${file.id}:${file.modifiedTime || ''}:${file.size || ''}`} file={file} shown={match(file)} loadNote={loadNote} formatted={formatted} expandAll={expandAll} expandEpoch={expandEpoch} />)}
       </div>
       {other.length > 0 && <details className="drive-notes-other"><summary>Other files ({other.length})</summary>{other.filter(match).map(file => <a key={file.id} href={originalUrl(file)} target="_blank" rel="noopener noreferrer">{file.name} ↗</a>)}</details>}
       <p className="drive-notes-hint">Read only · TXT&gt;MD toggles Markdown formatting. Refresh a note to fetch later edits.</p>

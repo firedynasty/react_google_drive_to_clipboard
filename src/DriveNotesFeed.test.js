@@ -135,3 +135,113 @@ test('formatted notes escape HTML and reject script links', async () => {
   expect(body.querySelector('a')).toBeNull();
   expect(body.textContent).toContain('<script>');
 });
+
+test('long notes start collapsed with Read more, expand with a sticky footer, and short notes have no toggle', async () => {
+  const longChars = 'a'.repeat(601);
+  const longLines = 'Line\n'.repeat(11).trimEnd();
+  text.one = longChars;
+  text.two = longLines;
+  text.short = 'Short note body';
+  await render({ files: [file('one', 'Long chars'), file('two', 'Long lines'), file('short', 'Short note')] });
+
+  expect(card('one').querySelector('.drive-note--clipped')).toBeTruthy();
+  expect(card('two').querySelector('.drive-note--clipped')).toBeTruthy();
+  expect(card('short').querySelector('.drive-note--clipped')).toBeNull();
+  expect(card('short').querySelector('.drive-note-expand')).toBeNull();
+  expect(card('short').querySelector('.drive-note-footer--sticky')).toBeNull();
+
+  const toggleOne = card('one').querySelector('.drive-note-expand');
+  expect(toggleOne.textContent).toBe('Read more');
+  expect(toggleOne.getAttribute('aria-expanded')).toBe('false');
+  expect(card('one').querySelector('.drive-note-footer--sticky')).toBeNull();
+
+  await click(toggleOne);
+  expect(card('one').querySelector('.drive-note--clipped')).toBeNull();
+  expect(toggleOne.textContent).toBe('Collapse');
+  expect(toggleOne.getAttribute('aria-expanded')).toBe('true');
+  expect(card('one').querySelector('.drive-note-footer--sticky')).toBeTruthy();
+
+  // Refreshing a card keeps its expanded state.
+  text.one = 'b'.repeat(650);
+  await click(card('one').querySelector('[aria-label="Refresh Long chars"]'));
+  expect(card('one').querySelector('.drive-note--clipped')).toBeNull();
+  expect(card('one').querySelector('.drive-note-expand').textContent).toBe('Collapse');
+
+  await click(card('one').querySelector('.drive-note-expand'));
+  expect(card('one').querySelector('.drive-note--clipped')).toBeTruthy();
+  expect(card('one').querySelector('.drive-note-expand').textContent).toBe('Read more');
+  expect(card('one').querySelector('.drive-note-expand').getAttribute('aria-expanded')).toBe('false');
+  expect(card('one').querySelector('.drive-note-footer--sticky')).toBeNull();
+});
+
+test('the global State button toggles all long cards, persists driveTerminal.notesExpanded, and per-card clicks override it', async () => {
+  text.one = 'a'.repeat(650);
+  text.two = 'Line\n'.repeat(15);
+  await render();
+
+  const stateBtn = () => container.querySelector('.drive-notes-expand-all');
+  const toggleOne = () => card('one').querySelector('.drive-note-expand');
+  const toggleTwo = () => card('two').querySelector('.drive-note-expand');
+
+  expect(stateBtn().textContent).toBe('State: Collapsed');
+  expect(stateBtn().getAttribute('aria-pressed')).toBe('false');
+  expect(localStorage.getItem('driveTerminal.notesExpanded')).toBe('0');
+
+  await click(stateBtn());
+  expect(stateBtn().textContent).toBe('State: Expanded');
+  expect(stateBtn().getAttribute('aria-pressed')).toBe('true');
+  expect(localStorage.getItem('driveTerminal.notesExpanded')).toBe('1');
+  expect(card('one').querySelector('.drive-note--clipped')).toBeNull();
+  expect(card('two').querySelector('.drive-note--clipped')).toBeNull();
+  expect(toggleOne().textContent).toBe('Collapse');
+  expect(toggleTwo().textContent).toBe('Collapse');
+
+  // Remounting reads the persisted preference back (default expanded now).
+  await render({}, 'reloaded');
+  expect(stateBtn().textContent).toBe('State: Expanded');
+  expect(card('one').querySelector('.drive-note--clipped')).toBeNull();
+
+  // Per-card click wins after the global toggle.
+  await click(toggleOne());
+  expect(card('one').querySelector('.drive-note--clipped')).toBeTruthy();
+  expect(card('two').querySelector('.drive-note--clipped')).toBeNull();
+
+  // Clicking the global button again flips every card back to collapsed.
+  await click(stateBtn());
+  expect(stateBtn().textContent).toBe('State: Collapsed');
+  expect(localStorage.getItem('driveTerminal.notesExpanded')).toBe('0');
+  expect(card('one').querySelector('.drive-note--clipped')).toBeTruthy();
+  expect(card('two').querySelector('.drive-note--clipped')).toBeTruthy();
+
+  // Per-card expand wins after collapsing globally.
+  await click(toggleOne());
+  expect(card('one').querySelector('.drive-note--clipped')).toBeNull();
+  expect(card('two').querySelector('.drive-note--clipped')).toBeTruthy();
+});
+
+test('collapsing scrolls the card into view only when its header is above the viewport, and copying keeps the full note', async () => {
+  const fullText = 'Header line\n' + 'Body content '.repeat(60);
+  text.one = fullText;
+  await render({ files: [file('one', 'Long note')] });
+
+  // Copy on a collapsed long note puts the full text on the clipboard.
+  await click(card('one').querySelector('.drive-note-copy'));
+  expect(navigator.clipboard.writeText).toHaveBeenCalledWith(fullText);
+
+  const noteCard = card('one');
+  const scrollIntoView = jest.fn();
+  noteCard.scrollIntoView = scrollIntoView;
+
+  // Expand, then collapse while header is visible (top >= 0): must not scroll.
+  await click(noteCard.querySelector('.drive-note-expand'));
+  noteCard.getBoundingClientRect = () => ({ top: 100 });
+  await click(noteCard.querySelector('.drive-note-expand'));
+  expect(scrollIntoView).not.toHaveBeenCalled();
+
+  // Re-expand, then collapse while header is above viewport (top < 0): scrolls into view.
+  await click(noteCard.querySelector('.drive-note-expand'));
+  noteCard.getBoundingClientRect = () => ({ top: -120 });
+  await click(noteCard.querySelector('.drive-note-expand'));
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+});
+

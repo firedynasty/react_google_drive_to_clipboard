@@ -15,13 +15,19 @@ export function useNoteReadingPreferences() {
       return Number.isFinite(saved) ? clampFontSize(saved) : 17;
     } catch { return 17; }
   });
+  const [expandAll, setExpandAll] = useState(() => {
+    try { return localStorage.getItem('driveTerminal.notesExpanded') === '1'; } catch { return false; }
+  });
   useEffect(() => {
     try { localStorage.setItem('driveTerminal.notesMarkdown', formatted ? '1' : '0'); } catch { /* storage unavailable */ }
   }, [formatted]);
   useEffect(() => {
     try { localStorage.setItem('driveTerminal.notesFontSize', String(fontSize)); } catch { /* storage unavailable */ }
   }, [fontSize]);
-  return { formatted, setFormatted, fontSize, adjustFontSize: amount => setFontSize(size => clampFontSize(size + amount)) };
+  useEffect(() => {
+    try { localStorage.setItem('driveTerminal.notesExpanded', expandAll ? '1' : '0'); } catch { /* storage unavailable */ }
+  }, [expandAll]);
+  return { formatted, setFormatted, fontSize, adjustFontSize: amount => setFontSize(size => clampFontSize(size + amount)), expandAll, setExpandAll };
 }
 
 export default function NoteReadingControls({ preferences }) {
