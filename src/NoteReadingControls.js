@@ -31,10 +31,17 @@ export function useNoteReadingPreferences() {
 }
 
 export default function NoteReadingControls({ preferences }) {
-  const { formatted, setFormatted, fontSize, adjustFontSize } = preferences;
+  const { fontSize, adjustFontSize, expandAll, setExpandAll } = preferences;
   return (
     <div className="note-reading-controls" role="group" aria-label="Note reading controls">
-      <button type="button" className={`txt-md-toggle-btn${formatted ? ' active' : ''}`} aria-pressed={formatted} onClick={() => setFormatted(value => !value)} title="Toggle Markdown formatting for all notes">TXT&gt;MD</button>
+      <button type="button" className="note-home-btn" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} title="Scroll back to the top of the page">Home</button>
+      <button
+        type="button"
+        className={`drive-notes-expand-all${expandAll ? ' active' : ''}`}
+        aria-pressed={expandAll}
+        onClick={() => setExpandAll(!expandAll)}
+        title={expandAll ? 'Long notes are shown in full. Click to collapse them all behind Read more' : 'Long notes are collapsed. Click to show them all in full'}
+      >State: {expandAll ? 'Expanded' : 'Collapsed'}</button>
       <button type="button" disabled={fontSize <= MIN_FONT_SIZE} onClick={() => adjustFontSize(-1)} aria-label="Decrease note font size" title="Smaller note text">A−</button>
       <output aria-label="Note font size">{fontSize}px</output>
       <button type="button" disabled={fontSize >= MAX_FONT_SIZE} onClick={() => adjustFontSize(1)} aria-label="Increase note font size" title="Larger note text">A+</button>

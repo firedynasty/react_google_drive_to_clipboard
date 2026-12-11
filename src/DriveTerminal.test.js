@@ -72,7 +72,9 @@ const button = (label) => container.querySelector(`button[aria-label="${label}"]
 const crumb = (name) => [...container.querySelectorAll('.term-breadcrumb')].find((entry) => entry.textContent === name);
 const entry = (name) => container.querySelector(`.drive-explorer-entry[title="Go to ${name}"]`);
 const currentPath = () => JSON.parse(localStorage.getItem('driveTerminal.cwd'));
-const recents = () => [...container.querySelectorAll('nav[aria-label="Recent folders"] button')];
+const parentSection = () => container.querySelector('.drive-explorer-parent');
+const parentEntries = () => [...container.querySelectorAll('.drive-explorer-parent .drive-explorer-entry')];
+const parentEntry = (name) => parentEntries().find((item) => item.title === `Go to ${name}`);
 const command = async (value) => {
   const input = container.querySelector('.term-input');
   await act(async () => Simulate.change(input, { target: { value } }));
@@ -141,7 +143,7 @@ test('clicking a folder in terminal output also updates the explorer', async () 
   await act(async () => documents.click());
   expect(crumb('Documents').getAttribute('aria-current')).toBe('page');
   expect(entry('notes')).toBeTruthy();
-  expect(recents()[0].title).toBe('/My Drive');
+  expect(parentEntry('Documents').getAttribute('aria-current')).toBe('location');
 });
 
 test('Back and Forward follow visits and a new branch discards forward history', async () => {
@@ -161,24 +163,32 @@ test('Back and Forward follow visits and a new branch discards forward history',
   expect(currentPath()).toEqual(ROOT);
 });
 
-test('keeps the last five distinct previous folders, reorders revisits, and restores them', async () => {
-  contents.root = Array.from({ length: 7 }, (_, index) => folder(`folder${index}`));
+test('parent list shows folders only, highlights the current folder, and navigates between siblings', async () => {
+  contents.Documents = [folder('notes'), folder('archive'), { id: 'readme', name: 'README.txt', mimeType: 'text/plain' }];
+  contents.archive = [];
   await render();
-  for (let index = 0; index < 7; index++) await command(`cd /folder${index}`);
-  expect(recents().map((recent) => recent.title)).toEqual([
-    '/My Drive/folder5', '/My Drive/folder4', '/My Drive/folder3', '/My Drive/folder2', '/My Drive/folder1',
-  ]);
-  await click(recents()[2]);
-  expect(currentPath().at(-1).id).toBe('folder3');
-  expect(recents().map((recent) => recent.title)).toEqual([
-    '/My Drive/folder6', '/My Drive/folder5', '/My Drive/folder4', '/My Drive/folder2', '/My Drive/folder1',
-  ]);
-  await act(async () => root.unmount());
-  root = createRoot(container);
-  await render();
-  expect(currentPath().at(-1).id).toBe('folder3');
-  expect(recents()).toHaveLength(5);
-  expect(recents()[0].title).toBe('/My Drive/folder6');
+  expect(parentSection()).toBeNull();
+  expect(container.querySelector('nav[aria-label="Recent folders"]')).toBeNull();
+
+  await click(entry('Documents'));
+  await click(entry('notes'));
+  expect(parentSection().querySelector('h3').textContent).toBe('In Documents');
+  expect(parentEntries().map((item) => item.title)).toEqual(['Go to notes', 'Go to archive']);
+  expect(parentSection().textContent).not.toContain('README.txt');
+  expect(parentEntry('notes').getAttribute('aria-current')).toBe('location');
+  expect(parentEntry('notes').classList.contains('active')).toBe(true);
+  expect(parentEntry('archive').getAttribute('aria-current')).toBeNull();
+
+  await click(parentEntry('archive'));
+  expect(currentPath().map((part) => part.id)).toEqual(['root', 'Documents', 'archive']);
+  expect(parentSection().querySelector('h3').textContent).toBe('In Documents');
+  expect(parentEntry('archive').getAttribute('aria-current')).toBe('location');
+  expect(parentEntry('notes').getAttribute('aria-current')).toBeNull();
+
+  await click(parentSection().querySelector('button[aria-label="Go to parent folder"]'));
+  expect(currentPath().map((part) => part.id)).toEqual(['root', 'Documents']);
+  await click(crumb('My Drive'));
+  expect(parentSection()).toBeNull();
 });
 
 test('failed navigation preserves the current path and visit history', async () => {
@@ -187,7 +197,6 @@ test('failed navigation preserves the current path and visit history', async () 
   await click(entry('Documents'));
   expect(currentPath()).toEqual(ROOT);
   expect(button('Back').disabled).toBe(true);
-  expect(recents()).toHaveLength(0);
   expect(container.querySelector('.term-err').textContent).toBe('Folder unavailable');
   denied.delete('Documents');
   await click(entry('Documents'));
@@ -216,7 +225,7 @@ test('sidebar navigates by ID when folder names are duplicated or contain slashe
   await click(button('Back'));
   await click(entry('ideas/drafts'));
   expect(currentPath().at(-1)).toEqual({ id: 'slash', name: 'ideas/drafts' });
-  await click(recents().find((recent) => recent.title === '/My Drive/Notes'));
+  await click(parentEntries().filter((item) => item.title === 'Go to Notes')[1]);
   expect(currentPath().at(-1).id).toBe('second');
 });
 

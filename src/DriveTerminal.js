@@ -12,7 +12,6 @@ const ROOT = [{ id: 'root', name: 'My Drive' }];
 const CWD_KEY = 'driveTerminal.cwd';
 const HISTORY_KEY = 'driveTerminal.history';
 const ALIAS_KEY = 'driveTerminal.aliases';
-const RECENT_FOLDERS_KEY = 'driveTerminal.recentFolders';
 const EXPLORER_KEY = 'driveTerminal.explorer';
 const NOTES_KEY = 'driveTerminal.notesFeed';
 // Starting "~/.zshrc" — edit with alias / unalias, saved per browser.
@@ -161,35 +160,20 @@ const pathString = (cwd) => {
 const isFolderStack = (value) => Array.isArray(value) && value.length > 0 &&
   value.every((folder) => folder && typeof folder.id === 'string' && typeof folder.name === 'string');
 
-// Newest visits come first; keep one entry per folder name, even across different parents.
-const uniqueRecentFolders = (stacks) => {
-  const ids = new Set();
-  const names = new Set();
-  return stacks.filter(isFolderStack).filter((stack) => {
-    const folder = stack[stack.length - 1];
-    const name = folder.name.toLowerCase();
-    if (ids.has(folder.id) || names.has(name)) return false;
-    ids.add(folder.id);
-    names.add(name);
-    return true;
-  }).slice(0, 6);
-};
-
 const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, modalOpen = false, readingPreferences }) => {
   const [cwd, setCwd] = useState(() => {
     const saved = loadJSON(CWD_KEY, ROOT);
     return isFolderStack(saved) ? saved : ROOT;
-  });
-  const [recentFolders, setRecentFolders] = useState(() => {
-    const saved = loadJSON(RECENT_FOLDERS_KEY, []);
-    return Array.isArray(saved) ? uniqueRecentFolders(saved) : [];
   });
   const [notesOpen, setNotesOpen] = useState(() => loadJSON(NOTES_KEY, false) === true);
   const notesRef = useRef(null);
   const [explorerOpen, setExplorerOpen] = useState(() => loadJSON(EXPLORER_KEY, true) !== false);
   const [navigation, setNavigation] = useState(() => ({ entries: [cwd], index: 0 }));
   const [listing, setListing] = useState({ id: null, files: [], loading: false, error: '' });
+  const [parentListing, setParentListing] = useState({ id: null, files: [], loading: false, error: '' });
   const [folderVersion, setFolderVersion] = useState(0);
+  const [parentVersion, setParentVersion] = useState(0);
+  const parentId = cwd.length > 1 ? cwd[cwd.length - 2].id : null;
   const [lines, setLines] = useState([{ type: 'out', text: 'Drive shell — type "help" for commands.' }]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -203,10 +187,6 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
   const scrollRef = useRef(null);
 
   useEffect(() => { saveJSON(CWD_KEY, cwd); }, [cwd]);
-  useEffect(() => {
-    setRecentFolders((previous) => uniqueRecentFolders([cwd, ...previous]));
-  }, [cwd]);
-  useEffect(() => { saveJSON(RECENT_FOLDERS_KEY, recentFolders); }, [recentFolders]);
   useEffect(() => { saveJSON(EXPLORER_KEY, explorerOpen); }, [explorerOpen]);
   useEffect(() => {
     saveJSON(NOTES_KEY, notesOpen);
@@ -284,9 +264,28 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     return () => { cancelled = true; };
   }, [cwd, visible, explorerOpen, notesOpen, listFolder, folderVersion]);
 
+  useEffect(() => {
+    if (!visible || !explorerOpen || !parentId) return;
+    let cancelled = false;
+    setParentListing({ id: parentId, files: [], loading: true, error: '' });
+    listFolder(parentId).then(
+      (files) => {
+        if (!cancelled) setParentListing({
+          id: parentId,
+          files: files.filter((entry) => entry.mimeType === FOLDER_MIME),
+          loading: false,
+          error: '',
+        });
+      },
+      (error) => { if (!cancelled) setParentListing({ id: parentId, files: [], loading: false, error: error.message }); }
+    );
+    return () => { cancelled = true; };
+  }, [parentId, visible, explorerOpen, listFolder, parentVersion]);
+
   const invalidate = (...folderIds) => {
     folderIds.forEach((id) => cacheRef.current.delete(id));
     if (folderIds.includes(cwd[cwd.length - 1].id)) setFolderVersion((version) => version + 1);
+    if (parentId && folderIds.includes(parentId)) setParentVersion((version) => version + 1);
   };
 
   // Exact name first, then case-insensitive. When a file and a folder share the name, `prefer` picks.
@@ -1116,7 +1115,7 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
           <DriveExplorer
             key={cwd[cwd.length - 1].id}
             cwd={cwd}
-            recentFolders={recentFolders.filter((stack) => stack[stack.length - 1].id !== cwd[cwd.length - 1].id).slice(0, 5)}
+            parentListing={parentListing}
             listing={listing}
             busy={busy}
             onNavigate={navigateTo}

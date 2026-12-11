@@ -97,7 +97,7 @@ function NotesFeed({ folder, path, files, loading, error, ensureFreshToken, onRe
   const [filter, setFilter] = useState('');
   const [localExpandAll, setLocalExpandAll] = useState(false);
   const [expandEpoch, setExpandEpoch] = useState(0);
-  const { formatted, setFormatted, fontSize } = readingPreferences;
+  const { formatted, fontSize } = readingPreferences;
   const expandAll = readingPreferences.expandAll ?? localExpandAll;
   const setExpandAll = readingPreferences.setExpandAll ?? setLocalExpandAll;
   const expandEvery = value => { setExpandAll(value); setExpandEpoch(epoch => epoch + 1); };
@@ -125,7 +125,7 @@ function NotesFeed({ folder, path, files, loading, error, ensureFreshToken, onRe
           >
             State: {expandAll ? 'Expanded' : 'Collapsed'}
           </button>
-          <button type="button" className={`txt-md-toggle-btn${formatted ? ' active' : ''}`} aria-pressed={formatted} onClick={() => setFormatted(value => !value)} title="Toggle Markdown formatting for all notes">TXT&gt;MD</button>
+          <button type="button" className="drive-notes-home" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} title="Scroll back to the top of the page">Home</button>
           <button type="button" disabled={loading} onClick={onRefresh}>Refresh folder</button>
         </div>
       </div>
@@ -142,7 +142,7 @@ function NotesFeed({ folder, path, files, loading, error, ensureFreshToken, onRe
         {notes.map(file => <NoteCard key={`${file.id}:${file.modifiedTime || ''}:${file.size || ''}`} file={file} shown={match(file)} loadNote={loadNote} formatted={formatted} expandAll={expandAll} expandEpoch={expandEpoch} />)}
       </div>
       {other.length > 0 && <details className="drive-notes-other"><summary>Other files ({other.length})</summary>{other.filter(match).map(file => <a key={file.id} href={originalUrl(file)} target="_blank" rel="noopener noreferrer">{file.name} ↗</a>)}</details>}
-      <p className="drive-notes-hint">Read only · TXT&gt;MD toggles Markdown formatting. Refresh a note to fetch later edits.</p>
+      <p className="drive-notes-hint">Read only · Refresh a note to fetch later edits.</p>
     </section>
   );
 }

@@ -10,40 +10,61 @@ const fileIcon = (mimeType) => {
   return '📎';
 };
 
-export default function DriveExplorer({ cwd, recentFolders, listing, busy, onNavigate, onOpen, onOpenInWindow, onRefresh }) {
+export default function DriveExplorer({ cwd, parentListing, listing, busy, onNavigate, onOpen, onOpenInWindow, onRefresh }) {
   const [filter, setFilter] = useState('');
   const folder = cwd[cwd.length - 1];
+  const parent = cwd.length > 1 ? cwd[cwd.length - 2] : null;
+  const currentParentListing = parent && parentListing.id === parent.id;
+  const parentFolders = currentParentListing ? parentListing.files : [];
   const currentListing = listing.id === folder.id;
   const entries = currentListing ? listing.files : [];
   const matches = entries.filter((entry) => entry.name.toLowerCase().includes(filter.toLowerCase()));
 
   return (
     <aside id="drive-explorer" className="drive-explorer" aria-label="Drive explorer">
-      <div className="drive-explorer-section">
-        <h3>Recent folders <span>Last 5</span></h3>
-        {recentFolders.length === 0 && <p className="drive-explorer-status">Folders you visit will appear here.</p>}
-        <nav aria-label="Recent folders">
-          {recentFolders.map((stack) => {
-            const recent = stack[stack.length - 1];
-            return (
-              <button
-                type="button"
-                key={recent.id}
-                className="drive-explorer-entry drive-explorer-recent"
-                title={fullPath(stack)}
-                disabled={busy}
-                onClick={() => onNavigate(stack)}
-              >
-                <span aria-hidden="true">📁</span>
-                <span className="drive-explorer-name">
-                  <span>{recent.name}</span>
-                  <small>{stack.length > 1 ? fullPath(stack.slice(0, -1)) : '/'}</small>
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+      {parent && (
+        <div className="drive-explorer-section drive-explorer-parent">
+          <div className="drive-explorer-heading">
+            <h3 title={fullPath(cwd.slice(0, -1))}>In {parent.name}</h3>
+            <button
+              type="button"
+              className="term-nav-button"
+              onClick={() => onNavigate(cwd.slice(0, -1))}
+              disabled={busy}
+              aria-label="Go to parent folder"
+              title={`Go to ${parent.name}`}
+            >↑</button>
+          </div>
+          <nav
+            className="drive-explorer-parent-folders"
+            aria-label={`Folders in ${parent.name}`}
+            aria-busy={!currentParentListing || parentListing.loading}
+          >
+            {(!currentParentListing || parentListing.loading) && <p className="drive-explorer-status" role="status">Loading folders…</p>}
+            {currentParentListing && parentListing.error && <p className="drive-explorer-status term-err" role="alert">{parentListing.error}</p>}
+            {currentParentListing && !parentListing.loading && !parentListing.error && parentFolders.length === 0 && (
+              <p className="drive-explorer-status">No subfolders.</p>
+            )}
+            {parentFolders.map((entry) => {
+              const isCurrent = entry.id === folder.id;
+              return (
+                <button
+                  type="button"
+                  key={entry.id}
+                  className={`drive-explorer-entry${isCurrent ? ' active' : ''}`}
+                  title={`Go to ${entry.name}`}
+                  aria-current={isCurrent ? 'location' : undefined}
+                  disabled={busy || parentListing.loading}
+                  onClick={() => onNavigate([...cwd.slice(0, -1), { id: entry.id, name: entry.name }])}
+                >
+                  <span aria-hidden="true">📁</span>
+                  <span className="drive-explorer-name">{entry.name}/</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      )}
       <div className="drive-explorer-section">
         <div className="drive-explorer-heading">
           <h3 title={fullPath(cwd)}>In {folder.name}</h3>

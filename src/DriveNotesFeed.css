@@ -55,9 +55,9 @@
 .drive-note--clipped { max-height: 320px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 85%, #0000); mask-image: linear-gradient(#000 85%, #0000); }
 .drive-note-status { padding: 24px 21px; color: var(--dt-term-header-color, #9ca5ad); line-height: 1.8; overflow-wrap: anywhere; }
 .drive-note-error { color: var(--dt-error-color, #f3b394); }
-.drive-note-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 21px; border-top: 1px solid var(--dt-term-border, #303b48); color: var(--dt-term-header-color, #9ca5ad); font-size: 11px; }
+.drive-note-footer { display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 10px; padding: 12px 21px; border-top: 1px solid var(--dt-term-border, #303b48); color: var(--dt-term-header-color, #9ca5ad); font-size: 11px; }
 .drive-note-footer--sticky { position: sticky; bottom: 0; z-index: 1; background: var(--dt-explorer-bg, #151b25); }
-.drive-note .drive-note-expand { padding: 5px 10px; font-size: 12px; }
+.drive-note .drive-note-expand { padding: 5px 10px; font-size: 12px; order: -1; }
 .drive-notes-other { padding: 18px 0; margin-top: 20px; border-top: 1px solid var(--dt-term-border, #303b48); }
 .drive-notes-other summary { cursor: pointer; color: var(--dt-term-header-color, #9ca5ad); }
 .drive-notes-other a { display: block; margin-top: 14px; overflow-wrap: anywhere; }

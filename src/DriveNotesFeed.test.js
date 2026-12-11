@@ -99,12 +99,11 @@ test('uses media download for text notes and rejects oversized notes before down
 });
 
 
-test('Markdown is applied by default, the TXT>MD toggle affects all notes, and copying keeps the source', async () => {
+test('Markdown is applied by default, copying keeps the source, and Home scrolls to the top', async () => {
   text.one = '# Fractions\n\nA **bold** idea and *emphasis*.\n\n- First\n- Second\n\n[Practice](https://example.com/practice)\n\n```text\n1/2 + 1/3\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |';
   text.two = '## Second note';
   await render();
-  const toggle = container.querySelector('.txt-md-toggle-btn');
-  expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('.txt-md-toggle-btn')).toBeNull();
   expect(card('one').querySelector('h1').textContent).toBe('Fractions');
   expect(card('one').querySelector('strong').textContent).toBe('bold');
   expect(card('one').querySelectorAll('li')).toHaveLength(2);
@@ -113,18 +112,19 @@ test('Markdown is applied by default, the TXT>MD toggle affects all notes, and c
   const link = card('one').querySelector('.drive-note-body a');
   expect(link.href).toBe('https://example.com/practice');
   expect(link.rel).toBe('noopener noreferrer');
-  const requests = fetch.mock.calls.length;
   await click(card('one').querySelector('.drive-note-copy'));
   expect(navigator.clipboard.writeText).toHaveBeenCalledWith(text.one);
-  await click(toggle);
-  expect(card('one').querySelector('pre.drive-note-body').textContent).toBe(text.one);
-  expect(card('two').querySelector('pre.drive-note-body').textContent).toBe('## Second note');
-  expect(fetch).toHaveBeenCalledTimes(requests);
-  expect(localStorage.getItem('driveTerminal.notesMarkdown')).toBe('0');
-  await render({}, 'other-folder');
-  expect(container.querySelector('.txt-md-toggle-btn').getAttribute('aria-pressed')).toBe('false');
-  await click(container.querySelector('.txt-md-toggle-btn'));
-  expect(card('one').querySelector('h1')).toBeTruthy();
+  const scrollTo = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  await click(container.querySelector('.drive-notes-home'));
+  expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+  scrollTo.mockRestore();
+});
+
+test('a saved plain-text preference still shows notes as plain text', async () => {
+  localStorage.setItem('driveTerminal.notesMarkdown', '0');
+  text.one = '## Raw heading';
+  await render();
+  expect(card('one').querySelector('pre.drive-note-body').textContent).toBe('## Raw heading');
 });
 
 test('formatted notes escape HTML and reject script links', async () => {

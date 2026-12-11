@@ -2100,6 +2100,7 @@ input:checked + .slider:before {
 }
 .drive-explorer-section { padding: 10px 8px; }
 .drive-explorer-section + .drive-explorer-section { border-top: 1px solid var(--dt-term-border, #2d2d2d); }
+.drive-explorer-parent-folders { max-height: 168px; overflow-y: auto; }
 .drive-explorer h3 {
   margin: 0 4px 8px;
   font-size: 12px;
@@ -2107,11 +2108,6 @@ input:checked + .slider:before {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.drive-explorer h3 > span {
-  margin-left: 8px;
-  font-weight: 400;
-  color: var(--dt-term-header-color, #888);
 }
 .drive-explorer-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .drive-explorer-heading h3 { margin-bottom: 0; }
@@ -2144,11 +2140,13 @@ input:checked + .slider:before {
   text-align: left;
   cursor: pointer;
 }
+.drive-explorer-entry.active {
+  background: var(--dt-explorer-hover, #202035);
+  color: var(--dt-folder-color, #80baff);
+  font-weight: 600;
+}
 .drive-explorer-entry > span:first-child { flex-shrink: 0; }
 .drive-explorer-name { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.drive-explorer-name > span,
-.drive-explorer-name > small { display: block; overflow: hidden; text-overflow: ellipsis; }
-.drive-explorer-name > small { font-size: 10px; color: var(--dt-term-header-color, #888); margin-top: 2px; }
 .drive-explorer-status { margin: 6px 4px; color: var(--dt-term-header-color, #888); font-size: 12px; line-height: 1.5; }
 .drive-explorer-status.term-err { color: var(--dt-error-color, #f47067); }
 .term-nav-button:hover:not(:disabled),
@@ -2166,6 +2164,7 @@ input:checked + .slider:before {
   .term-breadcrumbs { flex-basis: 100%; }
   .term-workspace.has-explorer { flex-direction: column; height: 620px; }
   .drive-explorer { flex: 0 0 220px; border-right: none; border-bottom: 1px solid var(--dt-term-border, #2d2d2d); }
+  .drive-explorer-parent-folders { max-height: 104px; }
 }
 
 /* ── Light theme — file modal + terminal only ── */
