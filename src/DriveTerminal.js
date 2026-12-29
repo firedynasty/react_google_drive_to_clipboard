@@ -51,6 +51,10 @@ const HELP = [
   'echo <text>           print text',
   'clear                 clear the screen (also Ctrl+L)',
   '',
+  'Jump:   press / on an empty prompt, then type folder names: it enters a folder once only one matches.',
+  '        name/ picks an exact name, Backspace goes up, Esc returns to the prompt.',
+  'Chain:  cmd; cmd  runs both    cmd && cmd  stops if the first fails    e.g.  cd ~; c docu; c notes',
+  '',
   'alias                 list aliases (your ~/.zshrc)',
   "alias name='cmd'      add an alias, e.g. alias docs='cd Documents'",
   'unalias <name>        remove an alias',
@@ -107,10 +111,12 @@ const tokenize = (line) => {
   return { tokens, lastStart: endsWithSpace ? line.length : lastStart, endsWithSpace };
 };
 
-// Split on | that isn't inside quotes or escaped.
-const splitPipes = (line) => {
+// Split at the separators that aren't inside quotes or escaped. `seps` lists the longer ones first.
+// Each part records the separator that came before it.
+const splitUnquoted = (line, seps) => {
   const parts = [];
   let cur = '';
+  let before = null;
   let quote = null;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
@@ -122,18 +128,57 @@ const splitPipes = (line) => {
     } else if (c === '\\' && i + 1 < line.length) {
       cur += c + line[++i];
       continue;
-    } else if (c === '|') {
-      parts.push(cur.trim());
-      cur = '';
-      continue;
+    } else {
+      const sep = seps.find((s) => line.startsWith(s, i));
+      if (sep) {
+        parts.push({ text: cur.trim(), before });
+        cur = '';
+        before = sep;
+        i += sep.length - 1;
+        continue;
+      }
     }
     cur += c;
   }
-  parts.push(cur.trim());
+  parts.push({ text: cur.trim(), before });
   return parts;
 };
 
-const quoteArg =(s) => (/[\s"'\\]/.test(s) ? `"${s.replace(/(["\\])/g, '\\$1')}"` : s);
+const splitPipes = (line) => splitUnquoted(line, ['|']).map((part) => part.text);
+// "a; b" runs both; "a && b" runs b only if a worked. "||" is matched so it isn't read as a chain.
+const splitChain = (line) => splitUnquoted(line, ['&&', '||', ';']).reduce((chain, part) => {
+  if (part.before === '||') chain[chain.length - 1].text += ` || ${part.text}`;
+  else chain.push(part);
+  return chain;
+}, []).filter((part) => part.text);
+
+// Jump mode: the first point in the typed text that singles out a folder, by the start of its name.
+// A trailing "/" picks the exact name, for names that begin other names (notes / notesReplacement).
+const findJump = (text, folders) => {
+  for (let i = 1; i <= text.length; i++) {
+    const typed = text.slice(0, i).toLowerCase();
+    const slash = typed.endsWith('/');
+    const name = slash ? typed.slice(0, -1) : typed;
+    const starts = folders.filter((f) => f.name.toLowerCase().startsWith(name));
+    const exact = slash && starts.find((f) => f.name.toLowerCase() === name);
+    const target = exact || (starts.length === 1 && starts[0]);
+    if (target) return { target, slash, typed: name, rest: text.slice(i) };
+  }
+  return null;
+};
+// After a jump, letters that carry on the name just matched ("ocu" after "d" → Documents) are dropped.
+const SWALLOW_MS = 800;
+const swallow = (pending, text) => {
+  let out = text;
+  while (out && pending.rest && out[0].toLowerCase() === pending.rest[0]) {
+    out = out.slice(1);
+    pending.rest = pending.rest.slice(1);
+  }
+  if (out) pending.rest = '';
+  return out;
+};
+
+const quoteArg =(s) => (/[\s"'\\;|]|&&/.test(s) ? `"${s.replace(/(["\\])/g, '\\$1')}"` : s);
 
 const iconFor = (mimeType) => {
   if (mimeType === FOLDER_MIME) return '📁';
@@ -184,6 +229,10 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
   const cacheRef = useRef(new Map()); // folderId -> entries
   const numberedRef = useRef([]); // last recent/find list, for "open 3"
   const inputRef = useRef(null);
+  const [queued, setQueued] = useState(null); // rest of an "a; b && c" line, still to run
+  const [jump, setJump] = useState(null); // jump mode: letters typed so far, or null when off
+  const [jumpFolders, setJumpFolders] = useState({ id: null, folders: [] });
+  const swallowRef = useRef({ rest: '', at: 0 });
   const scrollRef = useRef(null);
 
   useEffect(() => { saveJSON(CWD_KEY, cwd); }, [cwd]);
@@ -194,7 +243,7 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
   }, [notesOpen, visible]);
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [lines]);
+  }, [lines, jump, jumpFolders]);
   // Grab focus when shown, and again when the file modal closes (e.g. Escape) so typing resumes here.
   useEffect(() => {
     if (visible && !modalOpen) inputRef.current?.focus({ preventScroll: true });
@@ -869,8 +918,10 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     setBusy(true);
     try {
       await action();
+      return true;
     } catch (e) {
       print('err', e.message);
+      return false;
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -881,20 +932,16 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     }
   };
 
-  const run = async (line) => {
-    if (busyRef.current) return;
-    const trimmed = line.trim();
-    recordCommand(trimmed);
-    if (!trimmed) return;
-
-    const stages = splitPipes(trimmed).map((s) => expand(tokenize(s).tokens));
-    if (stages.some((s) => s.length === 0)) { print('err', 'syntax error near "|"'); return; }
+  // Run one command (with its pipes). Resolves to false if it failed.
+  const runCommand = async (text) => {
+    const stages = splitPipes(text).map((s) => expand(tokenize(s).tokens));
+    if (stages.some((s) => s.length === 0)) { print('err', 'syntax error near "|"'); return false; }
     const [[cmd, ...args], ...pipeline] = stages;
     const fn = commands[cmd];
-    if (!fn) { print('err', `${cmd}: command not found (try "help")`); return; }
+    if (!fn) { print('err', `${cmd}: command not found (try "help")`); return false; }
     const badFilter = pipeline.find(([f]) => !filters[f]);
-    if (badFilter) { print('err', `${badFilter[0]}: can't be used after | (use pbcopy, grep, head, tail, wc)`); return; }
-    await execute(async () => {
+    if (badFilter) { print('err', `${badFilter[0]}: can't be used after | (use pbcopy, grep, head, tail, wc)`); return false; }
+    return execute(async () => {
       if (pipeline.length === 0) {
         await fn(args);
       } else {
@@ -907,11 +954,92 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     });
   };
 
+  // Run the first command now and queue the rest, so each one sees the folder the last one moved to.
+  const runChain = async ([first, ...rest]) => {
+    const ok = await runCommand(first.text);
+    if (!ok) while (rest[0]?.before === '&&') rest.shift();
+    if (rest.length) setQueued(rest);
+  };
+
+  useEffect(() => {
+    if (!queued) return;
+    setQueued(null);
+    runChain(queued);
+  }, [queued]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async (line) => {
+    if (busyRef.current) return;
+    const trimmed = line.trim();
+    recordCommand(trimmed);
+    const chain = splitChain(trimmed);
+    if (chain.length) await runChain(chain);
+  };
+
   const navigateTo = async (next, historyIndex) => {
     if (busyRef.current) return;
     recordCommand(`cd ${quoteArg(pathString(next))}`);
     // Use folder IDs directly: duplicate names and names containing slashes are valid in Drive.
-    await execute(() => changeDirectory(next, historyIndex));
+    return execute(() => changeDirectory(next, historyIndex));
+  };
+
+  const jumpId = cwd[cwd.length - 1].id;
+  useEffect(() => {
+    if (jump === null || busy) return;
+    let cancelled = false;
+    listFolder(jumpId).then((files) => {
+      if (cancelled || busyRef.current) return;
+      const folders = files.filter((f) => f.mimeType === FOLDER_MIME);
+      setJumpFolders({ id: jumpId, folders });
+      const hit = findJump(jump, folders);
+      if (!hit) return;
+      const pending = { rest: hit.slash ? '' : hit.target.name.toLowerCase().slice(hit.typed.length), at: Date.now() };
+      swallowRef.current = pending;
+      setJump(swallow(pending, hit.rest));
+      navigateTo([...cwd, { id: hit.target.id, name: hit.target.name }]).then((ok) => {
+        pending.at = Date.now();
+        if (ok === false) setJump((current) => (current === null ? null : ''));
+      });
+    }, (e) => {
+      if (cancelled) return;
+      print('err', e.message);
+      setJump(null);
+    });
+    return () => { cancelled = true; };
+  }, [jump, jumpId, busy, listFolder]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const changeInput = (value) => {
+    if (jump === null) {
+      if (input === '' && value === '/') {
+        swallowRef.current = { rest: '', at: 0 };
+        setJump('');
+      } else {
+        setInput(value);
+      }
+      return;
+    }
+    if (jump !== '') { setJump(value); return; }
+    const pending = swallowRef.current;
+    if (Date.now() - pending.at > SWALLOW_MS) pending.rest = '';
+    pending.at = Date.now();
+    setJump(swallow(pending, value).replace(/^\/+/, ''));
+  };
+
+  const handleJumpKey = (e) => {
+    if (e.key === 'Escape' || (e.ctrlKey && e.key.toLowerCase() === 'c')) {
+      e.preventDefault();
+      e.stopPropagation();
+      setJump(null);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (jump) setJump(jump.endsWith('/') ? jump : jump + '/');
+      else setJump(null);
+    } else if (e.key === 'Backspace' && jump === '') {
+      e.preventDefault();
+      swallowRef.current.rest = '';
+      if (!busy && cwd.length > 1) navigateTo(cwd.slice(0, -1));
+    } else if (e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+    }
   };
 
   const complete = async (reverse = false) => {
@@ -975,6 +1103,7 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
   };
 
   const handleKeyDown = (e) => {
+    if (jump !== null) { handleJumpKey(e); return; }
     const hist = historyRef.current;
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -1153,20 +1282,26 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
             return <div key={i} className={`term-line ${l.type === 'err' ? 'term-err' : ''} ${l.dim ? 'term-dim' : ''}`}>{l.text}</div>;
           })}
           <div className="term-input-row">
-            <span className="term-prompt">{pathString(cwd)} $</span>
+            <span className="term-prompt">{pathString(cwd)} {jump === null ? '$' : 'jump /'}</span>
             <input
               ref={inputRef}
               className="term-input"
               aria-label="Drive shell command"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
+              value={jump ?? input}
+              onChange={(e) => changeInput(e.target.value)}
               onKeyDown={handleKeyDown}
               spellCheck={false}
               autoComplete="off"
               autoCapitalize="off"
-              placeholder={busy ? 'working…' : ''}
+              placeholder={busy ? 'working…' : jump === null ? '' : 'type a folder name · Backspace up · Esc done'}
             />
           </div>
+          {jump !== null && jumpFolders.id === jumpId && (
+            <div className="term-line term-dim term-jump-matches">
+              {jumpFolders.folders.filter((f) => f.name.toLowerCase().startsWith(jump.toLowerCase()))
+                .map((f) => f.name + '/').join('  ') || (jump ? `no folder starts with "${jump}"` : 'no folders here')}
+            </div>
+          )}
         </div>
       </div>
       <div id="drive-folder-notes" ref={notesRef}>

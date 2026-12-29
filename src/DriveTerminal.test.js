@@ -285,6 +285,47 @@ test('folder notes load with the explorer hidden and expose a button to open the
   expect(container.querySelector('[data-note-id="new-doc"]')).toBeTruthy();
 });
 
+test('; and && chain commands, each starting from where the last one left off', async () => {
+  await render();
+  await command('c docu;c notes;c tech');
+  expect(currentPath().map((s) => s.name)).toEqual(['My Drive', 'Documents', 'notes', 'technical']);
+  await command('cd ~ && c docu && c notes');
+  expect(currentPath().map((s) => s.name)).toEqual(['My Drive', 'Documents', 'notes']);
+  await command('cd ~ && cd nope && c docu');
+  expect(currentPath().map((s) => s.name)).toEqual(['My Drive']);
+  await command('cd nope; c docu;');
+  expect(currentPath().map((s) => s.name)).toEqual(['My Drive', 'Documents']);
+  await command('echo "a; b && c"');
+  expect(container.querySelector('.term-body').textContent).toContain('a; b && c');
+});
+
+test('/ starts jump mode: folders are entered as soon as one matches, without Enter', async () => {
+  contents.Documents.push(folder('notesReplacement'));
+  await render();
+  const input = () => container.querySelector('.term-input');
+  const type = async (letters) => {
+    for (const letter of letters) await act(async () => Simulate.change(input(), { target: { value: input().value + letter } }));
+  };
+  const key = async (name) => act(async () => Simulate.keyDown(input(), { key: name }));
+  const names = () => currentPath().map((s) => s.name);
+
+  await type('/');
+  await type('docu');
+  expect(names()).toEqual(['My Drive', 'Documents']);
+  expect(input().value).toBe('');
+  await type('notes');
+  expect(names()).toEqual(['My Drive', 'Documents']);
+  await type('/');
+  expect(names()).toEqual(['My Drive', 'Documents', 'notes']);
+  await type('tech');
+  expect(names()).toEqual(['My Drive', 'Documents', 'notes', 'technical']);
+  await key('Backspace');
+  expect(names()).toEqual(['My Drive', 'Documents', 'notes']);
+  await key('Escape');
+  await command('cd ~');
+  expect(names()).toEqual(['My Drive']);
+});
+
 test('cd accepts part of a folder name, but other commands still need the full name', async () => {
   contents.root = [folder('claude work'), folder('claude_reference'), folder('git'), { id: 'f', name: 'gitnotes', mimeType: 'text/plain' }];
   contents['claude work'] = [folder('deep')];
