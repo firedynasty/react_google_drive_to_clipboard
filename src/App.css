@@ -1823,6 +1823,16 @@ input:checked + .slider:before {
 }
 .tree-recent-btn:hover { background: #1e4a37; }
 
+.tree-tag-btn {
+  margin-left: 6px;
+  max-width: 200px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tree-tag-btn:disabled { opacity: 0.5; cursor: default; }
+.tree-tag-btn.active { outline: 2px solid #61dafb; }
+
 .tree-recent-dropdown {
   position: absolute;
   top: calc(100% + 4px);
@@ -1916,26 +1926,6 @@ input:checked + .slider:before {
   text-decoration: none;
   cursor: pointer;
 }
-
-.tree-recent-ext {
-  flex-shrink: 0;
-  margin-left: auto;
-  padding-left: 6px;
-  color: #888;
-  font-size: 12px;
-}
-.tree-recent-row:hover .tree-recent-ext { color: #61dafb; }
-
-.tree-recent-tag {
-  flex-shrink: 0;
-  padding: 8px 10px;
-  background: none;
-  border: none;
-  cursor: pointer;
-  opacity: 0.5;
-}
-.tree-recent-tag:hover,
-.tree-recent-tag.active { opacity: 1; }
 
 .tree-recent-empty {
   padding: 14px 12px;

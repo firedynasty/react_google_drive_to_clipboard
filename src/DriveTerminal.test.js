@@ -375,6 +375,24 @@ test('recent supports filtering by sheets/docs and custom count', async () => {
   expect(seenUrls[1].q).not.toContain('spreadsheet');
 });
 
+test('a file picked from Recent takes the shell to its folder', async () => {
+  const driveFetch = global.fetch;
+  global.fetch = jest.fn(async (url, options) => {
+    const { pathname } = new URL(url);
+    if (pathname === '/drive/v3/files/r1') return { ok: true, status: 200, json: async () => ({ id: 'r1', parents: ['Documents'] }) };
+    if (pathname === '/drive/v3/files/Documents') {
+      return { ok: true, status: 200, json: async () => ({ id: 'Documents', name: 'Documents', parents: ['top'] }) };
+    }
+    if (pathname === '/drive/v3/files/top') return { ok: true, status: 200, json: async () => ({ id: 'top', name: 'My Drive' }) };
+    return driveFetch(url, options);
+  });
+  await render();
+  await render({ goToFile: { id: 'r1', name: 'Journal' } });
+  expect(currentPath()).toEqual([...ROOT, { id: 'Documents', name: 'Documents' }]);
+  expect(container.textContent).toContain('"Journal" is in this folder');
+  expect(openFile).not.toHaveBeenCalled();
+});
+
 describe('pbpaste >> $f', () => {
   const doc = { id: 'd1', name: 'Journal', mimeType: 'application/vnd.google-apps.document' };
   let readText;
@@ -410,6 +428,14 @@ describe('pbpaste >> $f', () => {
     expect(writes[0].requests[0]).toEqual({ insertText: { location: { index: 6 }, text: '\nsee https://example.com\nbye' } });
     expect(writes[0].requests[2].updateTextStyle.range).toEqual({ startIndex: 11, endIndex: 30 });
     expect(output()).toContain('appended 2 lines to "Journal"');
+  });
+
+  test('the 🏷 button appends the clipboard it already read', async () => {
+    await render({ taggedFile: doc });
+    await render({ taggedFile: doc, pasteRequest: { text: Promise.resolve('from the button') } });
+    expect(writes[0].requests[0].insertText.text).toBe('\nfrom the button');
+    expect(writes).toHaveLength(1);
+    expect(output()).toContain('appended 1 line to "Journal"');
   });
 
   test('refuses to overwrite with a single >', async () => {

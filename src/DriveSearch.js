@@ -245,6 +245,10 @@ function DriveSearch() {
   const [recentFiles, setRecentFiles] = useState([]);
   // The shell's $f. Deliberately not saved: each page load starts untagged.
   const [taggedFile, setTaggedFile] = useState(null);
+  // A Recent click: the shell cds to that file's folder.
+  const [goToFile, setGoToFile] = useState(null);
+  // A 🏷 click: the shell appends this clipboard text to $f.
+  const [pasteRequest, setPasteRequest] = useState(null);
   const [recentOpen, setRecentOpen] = useState(false);
   const [recentLoading, setRecentLoading] = useState(false);
   const [recentType, setRecentType] = useState('all'); // 'all' | 'docs' | 'sheets'
@@ -335,6 +339,9 @@ function DriveSearch() {
       window.google.accounts.oauth2.revoke(accessToken);
       setAccessToken(null);
       setTaggedFile(null);
+      // Otherwise the next sign-in's new shell would run them again.
+      setGoToFile(null);
+      setPasteRequest(null);
       setStatus('Signed out');
     }
     tokenExpiryRef.current = null;
@@ -2206,6 +2213,20 @@ function DriveSearch() {
                   >
                     {recentLoading ? 'Loading...' : 'Recent ▾'}
                   </button>
+                  <button
+                    className={`tree-load-btn tree-tag-btn${taggedFile ? ' active' : ''}`}
+                    onClick={() => {
+                      // Read now: browsers only allow this straight after the click.
+                      const text = navigator.clipboard.readText();
+                      text.catch(() => {}); // the shell reports it
+                      setPasteRequest({ text });
+                      setTerminalOpen(true);
+                    }}
+                    disabled={!taggedFile}
+                    title={taggedFile ? `Append the clipboard to "${taggedFile.name}"` : 'Pick a file in Recent first'}
+                  >
+                    🏷{taggedFile ? ` ${taggedFile.name}` : ''}
+                  </button>
                   {recentOpen && (
                     <div className="tree-recent-dropdown">
                       <div className="tree-recent-controls">
@@ -2266,32 +2287,21 @@ function DriveSearch() {
                         ) : (
                           recentFiles.map((f) => (
                             <div key={f.id} className="tree-recent-row">
-                              <a
+                              <button
+                                type="button"
                                 className="tree-recent-item"
-                                href={driveFileUrl(f.id, f.mimeType)}
-                                target="_blank"
-                                rel="noopener noreferrer"
                                 title={f.name}
-                                onClick={() => setRecentOpen(false)}
+                                onClick={() => {
+                                  setTaggedFile({ id: f.id, name: f.name, mimeType: f.mimeType });
+                                  setGoToFile({ id: f.id, name: f.name });
+                                  setTerminalOpen(true);
+                                  setRecentOpen(false);
+                                }}
                               >
                                 <span className="tree-recent-icon">
                                   {f.mimeType === 'application/vnd.google-apps.spreadsheet' ? '📊' : '📄'}
                                 </span>
                                 <span className="tree-recent-name">{f.name}</span>
-                                <span className="tree-recent-ext" aria-hidden="true">↗</span>
-                              </a>
-                              <button
-                                type="button"
-                                className={`tree-recent-tag${taggedFile?.id === f.id ? ' active' : ''}`}
-                                title="Tag as $f in the terminal, then: pbpaste >> $f"
-                                aria-label={`Tag ${f.name} as $f`}
-                                onClick={() => {
-                                  setTaggedFile({ id: f.id, name: f.name, mimeType: f.mimeType });
-                                  setTerminalOpen(true);
-                                  setRecentOpen(false);
-                                }}
-                              >
-                                🏷
                               </button>
                             </div>
                           ))
@@ -2329,6 +2339,8 @@ function DriveSearch() {
                   visible={terminalOpen}
                   modalOpen={!!(fileContent || currentFileId)}
                   taggedFile={taggedFile}
+                  goToFile={goToFile}
+                  pasteRequest={pasteRequest}
                 />
               </div>
 

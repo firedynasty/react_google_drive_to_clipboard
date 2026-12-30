@@ -59,7 +59,7 @@ const HELP = [
   'alias                 list aliases (your ~/.zshrc)',
   "alias name='cmd'      add an alias, e.g. alias docs='cd Documents'",
   'unalias <name>        remove an alias',
-  'pbpaste >> $f         append the clipboard to the file tagged with 🏷 in Recent',
+  'pbpaste >> $f         append the clipboard to the file last picked in Recent',
   '',
   'Pipes:  cmd | pbcopy    cmd | grep [-i|-v] text    cmd | head [-n N]    cmd | wc -l',
   '        e.g.  pwd | pbcopy     dir | grep -i chess | pbcopy',
@@ -207,7 +207,7 @@ const pathString = (cwd) => {
 const isFolderStack = (value) => Array.isArray(value) && value.length > 0 &&
   value.every((folder) => folder && typeof folder.id === 'string' && typeof folder.name === 'string');
 
-const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, modalOpen = false, readingPreferences, taggedFile = null }) => {
+const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, modalOpen = false, readingPreferences, taggedFile = null, goToFile = null, pasteRequest = null }) => {
   const [cwd, setCwd] = useState(() => {
     const saved = loadJSON(CWD_KEY, ROOT);
     return isFolderStack(saved) ? saved : ROOT;
@@ -273,7 +273,7 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     setLines((prev) => [...prev, { type, text, ...extra }]);
   }, []);
 
-  // Say what $f points at each time a file is tagged from the Recent list.
+  // Say what $f points at each time a file is picked from the Recent list.
   useEffect(() => {
     if (taggedFile) print('out', `$f = ${taggedFile.name} (${taggedFile.mimeType === SHEET_MIME ? 'Google Sheet' : 'Google Doc'})`);
   }, [taggedFile, print]);
@@ -871,10 +871,13 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
 
   commands.pbpaste = async (args) => {
     if (args.join('') !== '>>$f') throw new Error('usage: pbpaste >> $f   (only appends)');
-    // $f comes only from the 🏷 button, and is forgotten on reload.
-    if (!taggedFile) throw new Error('pbpaste: $f is not set. Click 🏷 next to a file in Recent first');
+    // $f comes only from picking a file in Recent, and is forgotten on reload.
+    if (!taggedFile) throw new Error('pbpaste: $f is not set. Pick a file in Recent first');
     // Read before any network call: browsers only allow this straight after the key press.
-    const text = await navigator.clipboard.readText();
+    await appendToTagged(await navigator.clipboard.readText());
+  };
+
+  const appendToTagged = async (text) => {
     const count = await appendToFile(api, taggedFile, text);
     print('out', `appended ${count} line${count === 1 ? '' : 's'} to "${taggedFile.name}"`);
   };
@@ -998,6 +1001,27 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     // Use folder IDs directly: duplicate names and names containing slashes are valid in Drive.
     return execute(() => changeDirectory(next, historyIndex));
   };
+
+  // A file picked from Recent: cd to the folder it lives in, without opening it.
+  useEffect(() => {
+    if (!goToFile) return;
+    execute(async () => {
+      const file = await api(`https://www.googleapis.com/drive/v3/files/${goToFile.id}?fields=id,parents&supportsAllDrives=true`);
+      const folders = await ancestorsOf(file);
+      if (!folders.length) throw new Error(`${goToFile.name}: it has no folder you can cd to (shared with you)`);
+      recordCommand(`cd ${quoteArg(pathString(folders))}`);
+      await changeDirectory(folders);
+      print('out', `"${goToFile.name}" is in this folder`);
+    });
+  }, [goToFile]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The 🏷 button: the same as typing pbpaste >> $f, with the clipboard already being read.
+  useEffect(() => {
+    if (!pasteRequest || !taggedFile) return;
+    if (busyRef.current) { print('err', 'pbpaste: the shell is busy. Click 🏷 again'); return; }
+    recordCommand('pbpaste >> $f');
+    execute(async () => appendToTagged(await pasteRequest.text));
+  }, [pasteRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const jumpId = cwd[cwd.length - 1].id;
   useEffect(() => {
