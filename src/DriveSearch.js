@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import * as XLSX from 'xlsx';
+import { parseCsvRows, parseCsv } from './csv';
+import CsvToSheets from './CsvToSheets';
 import mammoth from 'mammoth';
 import DriveTerminal from './DriveTerminal';
 import VimEditor from './VimEditor';
@@ -35,52 +37,6 @@ const getLabelFromDomain = (domain) => {
   }
   return domain; // Return raw domain if no match
 };
-
-function parseCsvRows(text) {
-  const rows = [];
-  let current = '';
-  let inQuotes = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inQuotes) {
-      if (ch === '"' && text[i + 1] === '"') {
-        current += '"';
-        i++;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        current += ch;
-      }
-    } else {
-      if (ch === '"') {
-        inQuotes = true;
-      } else if (ch === ',') {
-        rows.push(current);
-        current = '';
-      } else if (ch === '\n' || (ch === '\r' && text[i + 1] === '\n')) {
-        rows.push(current);
-        current = '';
-        if (ch === '\r') i++;
-        return { cells: rows, rest: text.slice(i + 1) };
-      } else {
-        current += ch;
-      }
-    }
-  }
-  rows.push(current);
-  return { cells: rows, rest: '' };
-}
-
-function parseCsv(text) {
-  const result = [];
-  let remaining = text.trim();
-  while (remaining.length > 0) {
-    const { cells, rest } = parseCsvRows(remaining);
-    result.push(cells);
-    remaining = rest;
-  }
-  return result;
-}
 
 // Convert "HH:MM:SS" / "MM:SS" / plain seconds into a total-seconds integer.
 function timeStrToSeconds(str) {
@@ -195,6 +151,7 @@ function DriveSearch() {
   const noteReadingPreferences = useNoteReadingPreferences();
   const [accessToken, setAccessToken] = useState(null);
   const [status, setStatus] = useState('');
+  const [csvToolOpen, setCsvToolOpen] = useState(false);
   const [tokenClient, setTokenClient] = useState(null);
   const [emails, setEmails] = useState([]);
   const [emailLoading, setEmailLoading] = useState(false);
@@ -1916,6 +1873,14 @@ function DriveSearch() {
                 Sign Out
               </button>
               <NoteReadingControls preferences={noteReadingPreferences} />
+              <button
+                type="button"
+                className="csv-tool-toggle"
+                aria-expanded={csvToolOpen}
+                onClick={() => setCsvToolOpen((open) => !open)}
+              >
+                CSV &rarr; Sheets
+              </button>
             </div>
             {emails.length > 0 && (
               <div className="toggle-group">
@@ -1927,6 +1892,8 @@ function DriveSearch() {
           </div>
 
           {status && <div className="status">{status}</div>}
+
+          {csvToolOpen && <CsvToSheets />}
 
           {(fileContent || currentFileId) && (
             <div className="file-modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) closeFileModal(); }}>
