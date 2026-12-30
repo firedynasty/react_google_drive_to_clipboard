@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import DriveExplorer from './DriveExplorer';
 import DriveNotesFeed from './DriveNotesFeed';
+import { appendToFile } from './appendToDrive';
 
 // Bash-style shell over the Google Drive API: cd / ls / mv / rm / mkdir / open / recent / find.
 // The current folder and command history persist in localStorage so the shell "stays" where you left it.
@@ -58,6 +59,7 @@ const HELP = [
   'alias                 list aliases (your ~/.zshrc)',
   "alias name='cmd'      add an alias, e.g. alias docs='cd Documents'",
   'unalias <name>        remove an alias',
+  'pbpaste >> $f         append the clipboard to the file tagged with 🏷 in Recent',
   '',
   'Pipes:  cmd | pbcopy    cmd | grep [-i|-v] text    cmd | head [-n N]    cmd | wc -l',
   '        e.g.  pwd | pbcopy     dir | grep -i chess | pbcopy',
@@ -205,7 +207,7 @@ const pathString = (cwd) => {
 const isFolderStack = (value) => Array.isArray(value) && value.length > 0 &&
   value.every((folder) => folder && typeof folder.id === 'string' && typeof folder.name === 'string');
 
-const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, modalOpen = false, readingPreferences }) => {
+const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, modalOpen = false, readingPreferences, taggedFile = null }) => {
   const [cwd, setCwd] = useState(() => {
     const saved = loadJSON(CWD_KEY, ROOT);
     return isFolderStack(saved) ? saved : ROOT;
@@ -270,6 +272,11 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
     }
     setLines((prev) => [...prev, { type, text, ...extra }]);
   }, []);
+
+  // Say what $f points at each time a file is tagged from the Recent list.
+  useEffect(() => {
+    if (taggedFile) print('out', `$f = ${taggedFile.name} (${taggedFile.mimeType === SHEET_MIME ? 'Google Sheet' : 'Google Doc'})`);
+  }, [taggedFile, print]);
 
   const api = useCallback(async (url, options = {}) => {
     const token = await ensureFreshToken();
@@ -860,6 +867,16 @@ const DriveTerminal = ({ ensureFreshToken, openFile, onClose, visible = true, mo
       });
       return next;
     });
+  };
+
+  commands.pbpaste = async (args) => {
+    if (args.join('') !== '>>$f') throw new Error('usage: pbpaste >> $f   (only appends)');
+    // $f comes only from the 🏷 button, and is forgotten on reload.
+    if (!taggedFile) throw new Error('pbpaste: $f is not set. Click 🏷 next to a file in Recent first');
+    // Read before any network call: browsers only allow this straight after the key press.
+    const text = await navigator.clipboard.readText();
+    const count = await appendToFile(api, taggedFile, text);
+    print('out', `appended ${count} line${count === 1 ? '' : 's'} to "${taggedFile.name}"`);
   };
 
   // Pipe targets: take captured items, return the items to pass along.

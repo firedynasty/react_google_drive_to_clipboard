@@ -243,6 +243,8 @@ function DriveSearch() {
   const [treeFolderSearch, setTreeFolderSearch] = useState('');
   const [lastMoveFolderName, setLastMoveFolderName] = useState('');
   const [recentFiles, setRecentFiles] = useState([]);
+  // The shell's $f. Deliberately not saved: each page load starts untagged.
+  const [taggedFile, setTaggedFile] = useState(null);
   const [recentOpen, setRecentOpen] = useState(false);
   const [recentLoading, setRecentLoading] = useState(false);
   const [recentType, setRecentType] = useState('all'); // 'all' | 'docs' | 'sheets'
@@ -332,6 +334,7 @@ function DriveSearch() {
     if (accessToken) {
       window.google.accounts.oauth2.revoke(accessToken);
       setAccessToken(null);
+      setTaggedFile(null);
       setStatus('Signed out');
     }
     tokenExpiryRef.current = null;
@@ -2277,6 +2280,19 @@ function DriveSearch() {
                                 <span className="tree-recent-name">{f.name}</span>
                                 <span className="tree-recent-ext" aria-hidden="true">↗</span>
                               </a>
+                              <button
+                                type="button"
+                                className={`tree-recent-tag${taggedFile?.id === f.id ? ' active' : ''}`}
+                                title="Tag as $f in the terminal, then: pbpaste >> $f"
+                                aria-label={`Tag ${f.name} as $f`}
+                                onClick={() => {
+                                  setTaggedFile({ id: f.id, name: f.name, mimeType: f.mimeType });
+                                  setTerminalOpen(true);
+                                  setRecentOpen(false);
+                                }}
+                              >
+                                🏷
+                              </button>
                             </div>
                           ))
                         )}
@@ -2312,6 +2328,7 @@ function DriveSearch() {
                   onClose={() => setTerminalOpen(false)}
                   visible={terminalOpen}
                   modalOpen={!!(fileContent || currentFileId)}
+                  taggedFile={taggedFile}
                 />
               </div>
 

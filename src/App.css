@@ -1926,6 +1926,17 @@ input:checked + .slider:before {
 }
 .tree-recent-row:hover .tree-recent-ext { color: #61dafb; }
 
+.tree-recent-tag {
+  flex-shrink: 0;
+  padding: 8px 10px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  opacity: 0.5;
+}
+.tree-recent-tag:hover,
+.tree-recent-tag.active { opacity: 1; }
+
 .tree-recent-empty {
   padding: 14px 12px;
   font-size: 13px;

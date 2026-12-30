@@ -374,3 +374,48 @@ test('recent supports filtering by sheets/docs and custom count', async () => {
   expect(seenUrls[1].q).toContain("mimeType='application/vnd.google-apps.document'");
   expect(seenUrls[1].q).not.toContain('spreadsheet');
 });
+
+describe('pbpaste >> $f', () => {
+  const doc = { id: 'd1', name: 'Journal', mimeType: 'application/vnd.google-apps.document' };
+  let readText;
+  let writes;
+
+  beforeEach(() => {
+    readText = jest.fn(async () => 'see https://example.com\nbye\n');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText } });
+    writes = [];
+    const driveFetch = global.fetch;
+    global.fetch = jest.fn(async (url, options = {}) => {
+      if (!url.startsWith('https://docs.googleapis.com/')) return driveFetch(url, options);
+      if (options.method === 'POST') writes.push(JSON.parse(options.body));
+      const body = { content: [{ endIndex: 7, paragraph: { elements: [{ textRun: { content: 'hello\n' } }] } }] };
+      return { ok: true, status: 200, json: async () => ({ body }) };
+    });
+  });
+
+  const output = () => container.textContent;
+
+  test('does nothing until a file is tagged', async () => {
+    await render();
+    await command('pbpaste >> $f');
+    expect(output()).toContain('$f is not set');
+    expect(readText).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+  });
+
+  test('appends the clipboard to the tagged doc', async () => {
+    await render({ taggedFile: doc });
+    expect(output()).toContain('$f = Journal (Google Doc)');
+    await command('pbpaste >> $f');
+    expect(writes[0].requests[0]).toEqual({ insertText: { location: { index: 6 }, text: '\nsee https://example.com\nbye' } });
+    expect(writes[0].requests[2].updateTextStyle.range).toEqual({ startIndex: 11, endIndex: 30 });
+    expect(output()).toContain('appended 2 lines to "Journal"');
+  });
+
+  test('refuses to overwrite with a single >', async () => {
+    await render({ taggedFile: doc });
+    await command('pbpaste > $f');
+    expect(output()).toContain('only appends');
+    expect(writes).toEqual([]);
+  });
+});
