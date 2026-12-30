@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { parseCsvRows, parseCsv } from './csv';
 import CsvToSheets from './CsvToSheets';
+import Tour from './Tour';
 import mammoth from 'mammoth';
 import DriveTerminal from './DriveTerminal';
 import VimEditor from './VimEditor';
@@ -1881,6 +1882,7 @@ function DriveSearch() {
               >
                 CSV &rarr; Sheets
               </button>
+              <Tour terminalOpen={terminalOpen} setTerminalOpen={setTerminalOpen} />
             </div>
             {emails.length > 0 && (
               <div className="toggle-group">
